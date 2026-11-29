@@ -2,13 +2,13 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 import numpy as np
-W, H = (640, 360)
+(W, H) = (640, 360)
 _MJ_TO_CV = np.diag([1.0, -1.0, -1.0])
 
 def quat_to_mat(q) -> np.ndarray:
-    w, x, y, z = (float(v) for v in q)
+    (w, x, y, z) = (float(v) for v in q)
     n = math.sqrt(w * w + x * x + y * y + z * z)
-    w, x, y, z = (w / n, x / n, y / n, z / n)
+    (w, x, y, z) = (w / n, x / n, y / n, z / n)
     return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 def mat_to_quat(m: np.ndarray) -> np.ndarray:
@@ -33,8 +33,8 @@ def yaw_quat(yaw: float) -> np.ndarray:
     return np.array([math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)])
 
 def quat_mul(a, b) -> np.ndarray:
-    w1, x1, y1, z1 = a
-    w2, x2, y2, z2 = b
+    (w1, x1, y1, z1) = a
+    (w2, x2, y2, z2) = b
     return np.array([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2])
 
 def rotvec_to_mat(r) -> np.ndarray:
@@ -74,13 +74,13 @@ class Camera:
     def rvec_tvec(self) -> tuple[np.ndarray, np.ndarray]:
         import cv2
         Rcw = self.R.T
-        rvec, _ = cv2.Rodrigues(Rcw)
+        (rvec, _) = cv2.Rodrigues(Rcw)
         return (rvec.ravel(), -Rcw @ self.t)
 
     @classmethod
     def from_rvec_tvec(cls, rvec, tvec, K, w: int=W, h: int=H) -> 'Camera':
         import cv2
-        Rcw, _ = cv2.Rodrigues(np.asarray(rvec, float))
+        (Rcw, _) = cv2.Rodrigues(np.asarray(rvec, float))
         return cls(Rcw.T, -Rcw.T @ np.asarray(tvec, float).ravel(), K, w, h)
 
     def project(self, pts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

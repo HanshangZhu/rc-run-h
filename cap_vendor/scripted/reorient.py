@@ -15,7 +15,7 @@ class Canon:
 
 def ref_point(sim, name) -> np.ndarray:
     part = part_of(sim, name)
-    pos, R = sim.part_pose(name)
+    (pos, R) = sim.part_pose(name)
     if part.shape == 'bolt':
         pts = sim.env.bolt_points(name)
         a = pts['axis']
@@ -27,12 +27,12 @@ def ref_point(sim, name) -> np.ndarray:
     return pos - half * z if z[2] > 0 else pos + half * z
 
 def in_hand(sim, name) -> bool:
-    m, d = (sim.model, sim.data)
+    (m, d) = (sim.model, sim.data)
     b = sim.env.part_body[name]
     pads = {m.geom('gripper/right_pad1').id, m.geom('gripper/left_pad1').id}
     hit = set()
     for c in d.contact[:d.ncon]:
-        g1, g2 = (int(c.geom1), int(c.geom2))
+        (g1, g2) = (int(c.geom1), int(c.geom2))
         if m.geom_bodyid[g1] == b and g2 in pads:
             hit.add(g2)
         elif m.geom_bodyid[g2] == b and g1 in pads:
@@ -66,10 +66,10 @@ def _frame_map(a_from, b_from, a_to, b_to) -> np.ndarray:
 def staging_xy(sim, name, radius: float) -> np.ndarray:
     env = sim.env
     fx = env.fixture_pose
-    c, s = (math.cos(fx.yaw), math.sin(fx.yaw))
+    (c, s) = (math.cos(fx.yaw), math.sin(fx.yaw))
     nominal = np.array(fx.to_world((0.125 + 0.13, 0.0)))
     others = [n for n in env._parts if n != name and (n in {tp.name for tp in env.task.parts} or n in env.active_clutter)]
-    best, best_d = (None, math.inf)
+    (best, best_d) = (None, math.inf)
     for dx in np.arange(-0.16, 0.161, 0.02):
         for dy in np.arange(-0.16, 0.161, 0.02):
             p = nominal + np.array([dx, dy])
@@ -82,7 +82,7 @@ def staging_xy(sim, name, radius: float) -> np.ndarray:
                 continue
             d = float(np.linalg.norm(p - nominal))
             if d < best_d:
-                best, best_d = (p, d)
+                (best, best_d) = (p, d)
     if best is None:
         best = sim.part_pose(name)[0][:2].copy()
     return best
@@ -90,10 +90,10 @@ def staging_xy(sim, name, radius: float) -> np.ndarray:
 class Reorient:
 
     def __init__(self, ex, sim, part: str, canon: Canon, hover_fn, prefix: str='g0:', tight: bool=False, inward=None):
-        self.tight, self.inward = (tight, inward)
+        (self.tight, self.inward) = (tight, inward)
         p_ = part_of(sim, part)
         self.gentle = tight or (p_.shape == 'washer' and p_.thickness < 0.004)
-        self.ex, self.name, self.canon, self.hover_fn = (ex, part, canon, hover_fn)
+        (self.ex, self.name, self.canon, self.hover_fn) = (ex, part, canon, hover_fn)
         self.P = 'reorient:' + prefix
         self.part = part_of(sim, part)
         self.start = start_state(sim, part)
@@ -111,13 +111,13 @@ class Reorient:
 
     def _side_feasible(self, sim) -> bool:
         part = self.part
-        point, _heading = self.hover_fn(sim)
+        (point, _heading) = self.hover_fn(sim)
         point = np.asarray(point, float)
-        pad, _tip = finger_depths(part.diameter)
+        (pad, _tip) = finger_depths(part.diameter)
         ref_g = np.array([0.0, 0.0, pad]) + np.array([1.0, 0.0, 0.0]) * (part.length + part.head_height - 0.017)
         n0 = np.asarray(self.inward(sim), float) if self.inward else np.array([0.0, -1.0, 0.0])
         n0 = n0 / np.linalg.norm(n0)
-        sa, sb = (np.array([-n0[1], n0[0], 0.0]), np.array([n0[1], -n0[0], 0.0]))
+        (sa, sb) = (np.array([-n0[1], n0[0], 0.0]), np.array([n0[1], -n0[0], 0.0]))
         away = sa if sa[:2] @ point[:2] >= sb[:2] @ point[:2] else sb
         q0 = np.array(sim.data.qpos[:6])
         cands = [away, n0, -away] + [np.array([np.cos(a), np.sin(a), 0.0]) for a in np.arange(8) * np.pi / 4]
@@ -128,7 +128,7 @@ class Reorient:
             tgt = point - Rg @ ref_g
             good = True
             for lift in (0.0, max(0.0, CARRY_Z - tgt[2])):
-                qs, ok = self.ex.kin.solve_ik(q0, tgt + np.array([0.0, 0.0, lift]), Rg, iters=200, tol_pos=0.003, tol_rot=0.03)
+                (qs, ok) = self.ex.kin.solve_ik(q0, tgt + np.array([0.0, 0.0, lift]), Rg, iters=200, tol_pos=0.003, tol_rot=0.03)
                 if not (ok and self.ex.kin.box_margin(qs) >= 0.05 and (self.ex.kin.body_clearance(qs) >= 0.025)):
                     good = False
                     break
@@ -151,7 +151,7 @@ class Reorient:
         if self.canon.kind != 'nut_flat':
             return np.eye(3)
         if self.canon.kind == 'bolt_head_down':
-            a, want = (main_axis(sim, self.name), np.array([0.0, 0.0, -1.0]))
+            (a, want) = (main_axis(sim, self.name), np.array([0.0, 0.0, -1.0]))
         else:
             a = main_axis(sim, self.name)
             a = a if a[2] > 0 else -a
@@ -163,9 +163,9 @@ class Reorient:
 
     def _carry_to_hover(self, sim):
         from . import camcheck
-        p, R = _tcp(self.ex, sim)
-        pm, Rm = _tcp_meas(self.ex, sim)
-        point, heading = self.hover_fn(sim)
+        (p, R) = _tcp(self.ex, sim)
+        (pm, Rm) = _tcp_meas(self.ex, sim)
+        (point, heading) = self.hover_fn(sim)
         r = self.ref(sim)
         off = r - pm
         if np.linalg.norm(off) > 0.25 and self.pick.held is not None:
@@ -184,11 +184,11 @@ class Reorient:
             head_w = main_axis(sim, self.name)
             n0 = np.asarray(self.inward(sim), float) if self.inward else np.append(-head_w[:2], 0.0)
             n0 = n0 / np.linalg.norm(n0)
-            side_a, side_b = (np.array([-n0[1], n0[0], 0.0]), np.array([n0[1], -n0[0], 0.0]))
+            (side_a, side_b) = (np.array([-n0[1], n0[0], 0.0]), np.array([n0[1], -n0[0], 0.0]))
             point_xy = np.asarray(point, float)[:2]
             away = side_a if side_a[:2] @ point_xy >= side_b[:2] @ point_xy else side_b
             cands = ([self._mem['side_n']] if 'side_n' in self._mem else []) + [away, n0, -away]
-            choice, best = (None, -math.inf)
+            (choice, best) = (None, -math.inf)
             a_g = R.T @ head_w
             q0 = q_ref(sim, self.ex.ref)
             for n in cands:
@@ -196,11 +196,11 @@ class Reorient:
                 tgt = np.asarray(point, float) - Rg @ Rm.T @ off
                 score = math.inf
                 for lift in (0.0, max(0.0, CARRY_Z - tgt[2])):
-                    qs, ok = self.ex.kin.solve_ik(q0, tgt + np.array([0.0, 0.0, lift]), Rg, iters=150, tol_pos=0.003, tol_rot=0.03)
+                    (qs, ok) = self.ex.kin.solve_ik(q0, tgt + np.array([0.0, 0.0, lift]), Rg, iters=150, tol_pos=0.003, tol_rot=0.03)
                     sc = min(self.ex.kin.box_margin(qs), 0.06) + min(self.ex.kin.body_clearance(qs), 0.06) if ok else -1.0
                     score = min(score, sc)
                 if score > best + 1e-06:
-                    choice, best = (Rg, score)
+                    (choice, best) = (Rg, score)
                 if score >= 0.12 - 1e-06:
                     break
             self._mem[key] = choice
@@ -225,8 +225,8 @@ class Reorient:
         return (tgt, Rg)
 
     def _carry_high(self, sim):
-        tgt, Rt = self._carry_to_hover(sim)
-        p, _R = _tcp(self.ex, sim)
+        (tgt, Rt) = self._carry_to_hover(sim)
+        (p, _R) = _tcp(self.ex, sim)
         hang = min(0.25, p[2] - self.ref(sim)[2])
         tgt[2] = max(tgt[2], CARRY_Z, 0.145 + hang)
         return (tgt, Rt)
@@ -236,7 +236,7 @@ class Reorient:
         return held.R_rel @ np.zeros(3) + held.p_rel
 
     def still_held(self, sim) -> bool:
-        p, _R = _tcp(self.ex, sim)
+        (p, _R) = _tcp(self.ex, sim)
         return lowest_z(sim, self.name) > 0.03 and np.linalg.norm(self.ref(sim) - p) < 0.22
 
     def hold(self, sim=None) -> float:
@@ -244,7 +244,7 @@ class Reorient:
         return pk.hold(sim)
 
     def _upright_R(self, sim):
-        p, R = _tcp(self.ex, sim)
+        (p, R) = _tcp(self.ex, sim)
         head_w = main_axis(sim, self.name)
         a_g = R.T @ head_w
         tilt = math.acos(float(np.clip(-head_w[2], -1.0, 1.0)))
@@ -260,14 +260,14 @@ class Reorient:
         from . import camcheck
         env = sim.env
         fx = env.fixture_pose
-        p, R = _tcp_meas(self.ex, sim)
-        pos, _ = sim.part_pose(self.name)
+        (p, R) = _tcp_meas(self.ex, sim)
+        (pos, _) = sim.part_pose(self.name)
         p_rel = R.T @ (pos - p)
         q0 = q_ref(sim, self.ex.ref)
         others = [n for n in env._parts if n != self.name and (n in {tp.name for tp in env.task.parts} or n in env.active_clutter)]
         r_part = 0.5 * self.part.across_flats + 0.02
         half_len = 0.5 * (self.part.length + self.part.head_height)
-        best, best_s = (None, -math.inf)
+        (best, best_s) = (None, -math.inf)
         for out in (0.15, 0.22, 0.29):
             for along in (0.0, -0.06, 0.06):
                 xy = np.array(fx.to_world((0.125 + out, along)))
@@ -287,14 +287,14 @@ class Reorient:
                         cam = camcheck.cam_clearance_at(sim, tgt, Rn)
                         if cam < 0.03:
                             continue
-                        sc, hard = (0.0, cam >= 0.06)
+                        (sc, hard) = (0.0, cam >= 0.06)
                         seed = q0
                         for up in (0.12, 0.06, 0.0):
-                            qs, ok = self.ex.kin.solve_ik(seed, tgt + np.array([0.0, 0.0, up]), Rn, iters=120, tol_pos=0.003, tol_rot=0.03)
+                            (qs, ok) = self.ex.kin.solve_ik(seed, tgt + np.array([0.0, 0.0, up]), Rn, iters=120, tol_pos=0.003, tol_rot=0.03)
                             if not ok:
                                 sc = -math.inf
                                 break
-                            box, table = (self.ex.kin.box_margin(qs), self.ex.kin.body_clearance(qs))
+                            (box, table) = (self.ex.kin.box_margin(qs), self.ex.kin.body_clearance(qs))
                             fix = self.ex.kin.fixture_clearance(sim, qs)
                             hard = hard and box >= 0.05 and (table >= 0.025) and (fix >= 0.02)
                             sc += min(box, 0.05) * 10 + min(table - 0.025, 0.0) * 100 + min(fix - 0.02, 0.0) * 100
@@ -305,9 +305,9 @@ class Reorient:
                         sc += min(cam - 0.06, 0.0) * 100 + min(cam, 0.12) * 5 - 0.5 * face
                         sc -= 2.0 * out + 5.0 * (lift - 0.004)
                         if sc > best_s:
-                            best, best_s = ((xy, n, lift), sc)
+                            (best, best_s) = ((xy, n, lift), sc)
                         if hard and face <= 0.0:
-                            self._mem['stage'], self._mem['n'], self._mem['stage_lift'] = (xy, n, lift)
+                            (self._mem['stage'], self._mem['n'], self._mem['stage_lift']) = (xy, n, lift)
                             return
                         if hard:
                             break
@@ -315,14 +315,14 @@ class Reorient:
             xy = staging_xy(sim, self.name, r_part)
             to_fx = np.append(np.array([fx.x, fx.y]) - p[:2], 0.0)
             best = (xy, to_fx / np.linalg.norm(to_fx), 0.004)
-        self._mem['stage'], self._mem['n'], self._mem['stage_lift'] = best
+        (self._mem['stage'], self._mem['n'], self._mem['stage_lift']) = best
 
     def _stage_target_with(self, sim, Rf, lift: float):
-        p, R = _tcp_meas(self.ex, sim)
+        (p, R) = _tcp_meas(self.ex, sim)
         if 'stage' not in self._mem:
             self._mem['stage'] = staging_xy(sim, self.name, 0.5 * self.part.across_flats + 0.02)
         xy = self._mem['stage']
-        pos, _ = sim.part_pose(self.name)
+        (pos, _) = sim.part_pose(self.name)
         p_rel = R.T @ (pos - p)
         want = np.array([xy[0], xy[1], 0.5 * (self.part.length + self.part.head_height) + self._mem.get('stage_lift', 0.004) + lift])
         return want - Rf @ p_rel
@@ -332,7 +332,7 @@ class Reorient:
         return (self._stage_target_with(sim, Rf, lift), Rf)
 
     def _stage_carry(self, sim):
-        t, Rf = self._stage_target(sim, 0.12)
+        (t, Rf) = self._stage_target(sim, 0.12)
         t[2] = max(t[2], 0.25)
         return (t, Rf)
 
@@ -343,13 +343,13 @@ class Reorient:
 
     def _backoff(self, sim):
         if self.ex.phases[self.ex.i].t == 0:
-            p, R = _tcp(self.ex, sim)
+            (p, R) = _tcp(self.ex, sim)
             self._mem['bo'] = (p - 0.07 * R[:, 2], R.copy())
         return self._mem['bo']
 
     def _rise(self, sim):
         if self.ex.phases[self.ex.i].t == 0:
-            p, R = _tcp(self.ex, sim)
+            (p, R) = _tcp(self.ex, sim)
             self._mem['rise'] = (np.array([p[0], p[1], 0.3]), R.copy())
         return self._mem['rise']
 
@@ -360,7 +360,7 @@ class Reorient:
 
     def _topple_side(self, sim):
         if 'side' not in self._mem:
-            pos, R = sim.part_pose(self.name)
+            (pos, R) = sim.part_pose(self.name)
             a = R[:, 2].copy()
             a[2] = 0.0
             a /= np.linalg.norm(a)
@@ -376,12 +376,12 @@ class Reorient:
         return self._mem['side']
 
     def _topple_pose(self, sim, frac: float, above: float):
-        pos, a = self._topple_side(sim)
+        (pos, a) = self._topple_side(sim)
         d0 = 0.5 * self.part.thickness + 0.025
         travel = self.part.thickness + 0.03
         xy = pos[:2] - a[:2] * d0 + a[:2] * travel * frac
         h = 0.75 * self.part.across_flats
-        _pad, tip = finger_depths(0.0)
+        (_pad, tip) = finger_depths(0.0)
         yaw = math.atan2(a[1], a[0]) + math.pi / 2
         return (np.array([xy[0], xy[1], h + tip + above]), down_R(yaw))
 
@@ -419,20 +419,20 @@ class StraightPlace:
 
     def __init__(self, ex, sim, part: str, reorient: Reorient, axis_fn, depth: float, prefix: str='g0:', release_steps: int=6, retreat: float=0.08, speed: float | None=None):
         self.speed = speed if speed is not None else 0.04 if reorient.tight else 0.1
-        self.ex, self.name, self.reo, self.axis_fn, self.depth = (ex, part, reorient, axis_fn, depth)
+        (self.ex, self.name, self.reo, self.axis_fn, self.depth) = (ex, part, reorient, axis_fn, depth)
         self.P = 'place:' + prefix
-        self.release_steps, self.retreat_d = (release_steps, retreat)
+        (self.release_steps, self.retreat_d) = (release_steps, retreat)
         self._sim = sim
         self._mem: dict = {}
 
     def _drop(self, sim):
-        p, R = _tcp(self.ex, sim)
-        point, direction = self.axis_fn(sim)
+        (p, R) = _tcp(self.ex, sim)
+        (point, direction) = self.axis_fn(sim)
         if self.ex.phases[self.ex.i].t == 0 or 'depth' not in self._mem:
             self._mem['depth'] = float(self.depth(sim)) if callable(self.depth) else float(self.depth)
         goal = np.asarray(point, float) + self._mem['depth'] * np.asarray(direction, float)
         r = self.reo.ref(sim)
-        pm, _Rm = _tcp_meas(self.ex, sim)
+        (pm, _Rm) = _tcp_meas(self.ex, sim)
         if np.linalg.norm(r - pm) > 0.25:
             return (p, R)
         rel = r - pm
@@ -446,19 +446,19 @@ class StraightPlace:
 
     def _retreat(self, sim):
         if self.ex.phases[self.ex.i].t == 0:
-            p, R = _tcp(self.ex, sim)
-            _pt, direction = self.axis_fn(sim)
+            (p, R) = _tcp(self.ex, sim)
+            (_pt, direction) = self.axis_fn(sim)
             self._mem['ret'] = (p - self.retreat_d * np.asarray(direction, float), R.copy())
         return self._mem['ret']
 
     def _rise(self, sim):
         if self.ex.phases[self.ex.i].t == 0:
-            p, R = _tcp(self.ex, sim)
+            (p, R) = _tcp(self.ex, sim)
             self._mem['rise'] = (np.array([p[0], p[1], max(p[2], CARRY_Z)]), R.copy())
         return self._mem['rise']
 
     def progress(self, sim) -> float:
-        point, direction = self.axis_fn(sim)
+        (point, direction) = self.axis_fn(sim)
         return float((self.reo.ref(sim) - np.asarray(point, float)) @ np.asarray(direction, float))
 
     def phases(self):

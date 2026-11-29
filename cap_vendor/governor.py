@@ -15,24 +15,24 @@ J3 = (math.radians(-159.0), math.radians(-31.0))
 class Governor:
 
     def __init__(self, model: mujoco.MjModel, speed_max: float=SPEED_MAX, margin: float=MARGIN):
-        self.m, self.d = (model, mujoco.MjData(model))
+        (self.m, self.d) = (model, mujoco.MjData(model))
         self.qadr = np.array([model.jnt_qposadr[model.joint(j).id] for j in ARM_JOINTS])
         self.vadr = np.array([model.jnt_dofadr[model.joint(j).id] for j in ARM_JOINTS])
         self.bodies = np.array([model.body(b).id for b in BOX_BODIES])
-        self.base, self.tool0 = (model.body('base_link').id, model.body('tool0').id)
+        (self.base, self.tool0) = (model.body('base_link').id, model.body('tool0').id)
         self.jacp = np.zeros((3, model.nv))
-        self.speed_max, self.margin = (speed_max, margin)
+        (self.speed_max, self.margin) = (speed_max, margin)
 
     def _margin(self, q) -> float:
         self.d.qpos[self.qadr] = q
         mujoco.mj_kinematics(self.m, self.d)
         pts = self.d.xpos[self.bodies] - self.d.xpos[self.base]
-        box = min((float((sg * (pts[:, ax] - bd)).min()) for ax, bd, sg in PLANES.values()))
+        box = min((float((sg * (pts[:, ax] - bd)).min()) for (ax, bd, sg) in PLANES.values()))
         joints = min(q[0] - J1[0], J1[1] - q[0], q[2] - J3[0], J3[1] - q[2])
         return min(box, joints)
 
     def limit(self, q, dq) -> tuple[np.ndarray, dict]:
-        q, dq = (np.asarray(q, float), np.asarray(dq, float))
+        (q, dq) = (np.asarray(q, float), np.asarray(dq, float))
         scale = 1.0
         self.d.qpos[self.qadr] = q
         mujoco.mj_kinematics(self.m, self.d)
@@ -44,7 +44,7 @@ class Governor:
         m_now = self._margin(q)
         floor = min(self.margin, m_now)
         if self._margin(q + scale * dq) < floor:
-            lo, hi = (0.0, scale)
+            (lo, hi) = (0.0, scale)
             for _ in range(12):
                 mid = 0.5 * (lo + hi)
                 if self._margin(q + mid * dq) >= floor:

@@ -1,6 +1,17 @@
 from __future__ import annotations
+import os
 import numpy as np
 from .core import OPEN, VERSION, Kin
+SI_LEANLAST = os.environ.get('RC_SI_LEANLAST', '1') == '1'
+LEAN_LAST_SIM = True
+
+def _bolt_upended(sim, part: str) -> bool:
+    try:
+        (_p, R) = sim.part_pose(part)
+    except Exception:
+        return False
+    z = float(R[2, 0])
+    return abs(z) >= 0.3 and z <= 0.94
 MAX_RETRIES = 3
 REPICK_CAP = 3
 LOST_TICKS = 3
@@ -25,7 +36,7 @@ class BTExpert:
         from . import goal_form
         self.goals = list(sim.goals)
         self.forms = [goal_form(sim, g) for g in self.goals]
-        for g, f in zip(self.goals, self.forms):
+        for (g, f) in zip(self.goals, self.forms):
             if f == 'stack':
                 raise NotImplementedError(f'goal {g!r}: stacks of this form are not supported yet')
             if f in ('hole_vertical', 'hex_pocket', 'bolt_through_washer'):
@@ -47,6 +58,7 @@ class BTExpert:
         self.recover = None
         self.park = None
         self.starts = [0] * len(self.goals)
+        self._order: list[int] | None = None
         self._lost_ticks = 0
         self._phase = 'start'
         self.home = _Home(sim) if self._odd_arm(sim) else None
@@ -54,7 +66,7 @@ class BTExpert:
     def _odd_arm(self, sim) -> bool:
         from rc_engine.embodiment import HOME_Q
         q = np.array(sim.data.qpos[:6], float)
-        _p, R = self.kin.fk(q)
+        (_p, R) = self.kin.fk(q)
         down = float(-R[2, 2])
         return down < np.cos(np.radians(35)) or q[2] > np.radians(-55) or abs(q[0] - HOME_Q[0]) > np.radians(60) or (q[4] < 0.0)
 
@@ -93,8 +105,21 @@ class BTExpert:
             return ph.endswith((':carry', ':hover')) or ':stage:carry' in ph or ':stage:lower' in ph
         return ph.startswith('place:') and ph.endswith((':drop', ':steady'))
 
+    def _work_order(self, sim) -> list[int]:
+        if self._order is None:
+            n = len(self.goals)
+            order = list(range(n))
+            if SI_LEANLAST and LEAN_LAST_SIM and (not self.ordered) and (n > 1):
+                late = {k for k in range(n) if self.forms[k] in ('hole_vertical', 'bolt_through_washer') and str(self.goals[k].part).startswith('bolt') and _bolt_upended(sim, self.goals[k].part)}
+                late_parts = {self.goals[k].part for k in late}
+                late |= {k for k in range(n) if getattr(self.goals[k], 'on', None) in late_parts}
+                if late and len(late) < n:
+                    order = [k for k in order if k not in late] + [k for k in order if k in late]
+            self._order = order
+        return self._order
+
     def _goal_to_work(self, sim, ev) -> int | None:
-        for k in range(len(self.goals)):
+        for k in self._work_order(sim):
             if k in self.abandoned:
                 if self.ordered:
                     return None
@@ -109,8 +134,8 @@ class BTExpert:
             return self._build_leaf_plain(sim, k)
         from .pick import part_of
         ev = sim.evaluate()
-        off = core.s3_fragile(part_of(sim, self.goals[k].part)) or any((j != k and core.s3_fragile(part_of(sim, g.part)) and (not self.placed(sim, j, ev)) for j, g in enumerate(self.goals)))
-        prev, core.S3_OFF = (core.S3_OFF, off)
+        off = core.s3_fragile(part_of(sim, self.goals[k].part)) or any((j != k and core.s3_fragile(part_of(sim, g.part)) and (not self.placed(sim, j, ev)) for (j, g) in enumerate(self.goals)))
+        (prev, core.S3_OFF) = (core.S3_OFF, off)
         try:
             leaf = self._build_leaf_plain(sim, k)
         finally:
@@ -121,7 +146,7 @@ class BTExpert:
 
     def _build_leaf_plain(self, sim, k: int):
         from . import ComposedExpert
-        goal, form = (self.goals[k], self.forms[k])
+        (goal, form) = (self.goals[k], self.forms[k])
         if form in ('sort', 'stand', 'washer_on_bolt'):
             return ComposedExpert(sim, [goal], park=False, first_index=k)
         if form == 'bolt_through_washer':
@@ -184,7 +209,7 @@ class BTExpert:
         self._phase = f'{who}/{node or _node(leaf_phase)}:{leaf_phase}'
 
     def act(self, sim) -> tuple[np.ndarray, float]:
-        dq, g = self._tick(sim)
+        (dq, g) = self._tick(sim)
         return (self._ramp(sim, np.asarray(dq, float)), g)
 
     def _ramp(self, sim, dq: np.ndarray) -> np.ndarray:
@@ -208,21 +233,21 @@ class BTExpert:
                 return (np.zeros(6), OPEN)
             if self.home is not None:
                 if not self.home.done:
-                    dq, g = self.home.act(sim)
+                    (dq, g) = self.home.act(sim)
                     self._set_phase(None, self.home.phase, 'home')
                     return (dq, g)
                 self.home = None
                 continue
             if self.recover is not None:
                 if not self.recover.done:
-                    dq, g = self.recover.act(sim)
+                    (dq, g) = self.recover.act(sim)
                     self._set_phase(self.k, self.recover.phase, f'recover:{self.recover.reason}')
                     return (dq, g)
                 self.recover = None
                 continue
             if self.park is not None:
                 if not self.park.done:
-                    dq, g = self.park.act(sim)
+                    (dq, g) = self.park.act(sim)
                     self._set_phase(None, 'park', 'park')
                     return (dq, g)
                 self.done = True
@@ -246,7 +271,7 @@ class BTExpert:
                         self._start_recover(sim, 'abandon')
                         continue
                 self._leaf_phase = lp
-                dq, g = self.leaf.act(sim)
+                (dq, g) = self.leaf.act(sim)
                 self._set_phase(self.k, getattr(self.leaf, 'phase', ''))
                 return (dq, g)
             ev = sim.evaluate()
@@ -287,7 +312,7 @@ class _Home:
 
                 def rise(s):
                     if '_rise' not in self.__dict__:
-                        p, R = self.kin.fk(np.array(s.env.target, float))
+                        (p, R) = self.kin.fk(np.array(s.env.target, float))
                         self._rise = (np.array([p[0], p[1], max(p[2], 0.3)]), R)
                     return self._rise
                 return [Grip('home:open', OPEN, min_steps=2, max_steps=15), MoveTo('home:rise', rise, OPEN, vmax=0.25, tol_pos=0.02, tol_rot=0.3, max_steps=80), MoveJ('home:joints', tuple(HOME_Q), OPEN, max_steps=200)]

@@ -10,17 +10,18 @@ FAST = 0.3
 WMAX = 1.0
 SIM_FAST_TURN = False
 SIM_LIFT_RISE = 0.08
-SIM_TURN_V, SIM_TURN_W = (0.2, 1.7)
+(SIM_TURN_V, SIM_TURN_W) = (0.2, 1.7)
 SIM_SQUARE_W = 1.5
 SIM_PUSH_TURN_V = 0.25
-SIM_PUSH_DOWN_V, SIM_PUSH_UP_V = (0.12, 0.25)
+(SIM_PUSH_DOWN_V, SIM_PUSH_UP_V) = (0.12, 0.25)
 HOVER = 0.02
 SIM_WASHER_SOFT = False
+SIM_WASHER_OVER = False
 WASHER_SOFT_SIDE = 0.0015
 WASHER_SOFT_WAIT = 4
 WASHER_SOFT_MAX_TILT = math.radians(8.0)
 WASHER_SOFT_MAX_DROP = 0.015
-R, P = ('reorient:', 'place:')
+(R, P) = ('reorient:', 'place:')
 _INNER = np.array([0.0, 0.0053, 0.0132, 0.021, 0.0362, 0.0636])
 _PADZ = np.array([0.1056, 0.1054, 0.1046, 0.1031, 0.0984, 0.0819])
 _CMD = np.array([0.0, 0.2, 0.3, 0.4, 0.6, 1.0])
@@ -37,7 +38,7 @@ def open_cmd(width: float, margin: float=0.014) -> float:
     return float(np.clip(np.interp(0.5 * width + margin, _INNER, _CMD), 0.3, OPEN_MAX))
 
 def _rz(a: float) -> np.ndarray:
-    c, s = (math.cos(a), math.sin(a))
+    (c, s) = (math.cos(a), math.sin(a))
     return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
 
 def _rmin(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -63,7 +64,7 @@ def _site(sim):
     return (sim.data.site_xpos[sid].copy(), sim.data.site_xmat[sid].reshape(3, 3).copy())
 
 def _pad_low_z(sim) -> float:
-    m, d = (sim.model, sim.data)
+    (m, d) = (sim.model, sim.data)
     low = np.inf
     for name in ('gripper/right_pad1', 'gripper/left_pad1'):
         g = m.geom(name).id
@@ -82,13 +83,13 @@ def _dist_to_part(sim, name: str, pt) -> float:
     pt = np.asarray(pt, float)
     if _part(sim, name).shape == 'bolt':
         pts = sim.env.bolt_points(name)
-        a, ab = (pts['tip'], pts['head'] - pts['tip'])
+        (a, ab) = (pts['tip'], pts['head'] - pts['tip'])
         t = float(np.clip((pt - a) @ ab / max(float(ab @ ab), 1e-09), 0.0, 1.0))
         return float(np.linalg.norm(a + t * ab - pt))
     return float(np.linalg.norm(sim.part_pose(name)[0] - pt))
 
 def _finger_yaw_now(ex, sim) -> float:
-    _p, R = ex.kin.fk(q_ref(sim, ex.ref))
+    (_p, R) = ex.kin.fk(q_ref(sim, ex.ref))
     return math.atan2(R[1, 1], R[0, 1])
 
 def _pick_nearest(cands, ref: float) -> float:
@@ -104,7 +105,7 @@ def finger_clearance(sim, name: str, centre, yaw: float, half_span: float) -> fl
     for n in env._parts:
         if n == name:
             continue
-        q, _ = sim.part_pose(n)
+        (q, _) = sim.part_pose(n)
         if q[2] > 0.3:
             continue
         r = _part(sim, n).footprint
@@ -113,12 +114,14 @@ def finger_clearance(sim, name: str, centre, yaw: float, half_span: float) -> fl
 
 def clear_grasp_yaw(sim, name: str, centre, cands, ref: float, half_span: float, need: float=0.02) -> float:
     scored = [(finger_clearance(sim, name, centre, y, half_span), y) for y in cands]
-    ok = [y for m, y in scored if m >= need]
+    ok = [y for (m, y) in scored if m >= need]
     return _pick_nearest(ok, ref) if ok else max(scored)[1]
 UNWIND_STEP = 0.045
 STALL_TICKS = 3
 
 def _stall_exit(ph, ex, dq):
+    if getattr(ph, 'no_stall', False):
+        return (dq, ph.grip, False)
     if float(np.max(np.abs(dq))) < 0.002:
         ph._still = getattr(ph, '_still', 0) + 1
         if ph._still >= STALL_TICKS:
@@ -128,11 +131,28 @@ def _stall_exit(ph, ex, dq):
     else:
         ph._still = 0
     return (dq, ph.grip, False)
-MIN_STEP, MIN_ANG = (0.0015, 0.012)
+
+def _stall_exit_guarded(ph, ex, dq, dq_raw):
+    m = float(np.max(np.abs(dq)))
+    if m < 0.002 and m < 0.5 * float(np.max(np.abs(dq_raw))):
+        ph._still = getattr(ph, '_still', 0) + 1
+        if ph._still >= STALL_TICKS:
+            ex.timeouts.append('stalled:' + ph.name)
+            ph._still = 0
+            return (np.zeros(6), ph.grip, True)
+    else:
+        ph._still = 0
+    return (dq, ph.grip, False)
+
+def _guard_stall(ph):
+    if SI_THRUDROP and THRUDROP_SIM:
+        ph.stall_guard_only = True
+    return ph
+(MIN_STEP, MIN_ANG) = (0.0015, 0.012)
 PROGRESS_TICKS = 25
 
 def _wrist_unwind(ph, ex, q, dr: float):
-    lo, hi = (ex.kin.q_lo[5], ex.kin.q_hi[5])
+    (lo, hi) = (ex.kin.q_lo[5], ex.kin.q_hi[5])
     if getattr(ph, '_unwind', 0) <= 0 and dr > 0.15 and (q[5] > hi - 0.05 or q[5] < lo + 0.05):
         ph._unwind = int(math.pi / UNWIND_STEP)
     if getattr(ph, '_unwind', 0) > 0:
@@ -146,7 +166,7 @@ class GripRamp(Phase):
 
     def __init__(self, name, value: float, steps: int=8, **kw):
         super().__init__(name, **kw)
-        self.value, self.steps, self._g0 = (float(value), int(steps), None)
+        (self.value, self.steps, self._g0) = (float(value), int(steps), None)
 
     def reset(self):
         super().reset()
@@ -184,8 +204,8 @@ class Move(MoveTo):
 
     def reset(self):
         super().reset()
-        self._carrot, self._near, self._unwind, self._still = (None, 0, 0, 0)
-        self._best, self._best_t = (np.inf, 0)
+        (self._carrot, self._near, self._unwind, self._still) = (None, 0, 0, 0)
+        (self._best, self._best_t) = (np.inf, 0)
 
     def step(self, ex, sim):
         if self.t >= self.max_steps - 1:
@@ -194,15 +214,15 @@ class Move(MoveTo):
         from rc_engine.tasks.tabletop import CONTROL_DT
         from .core import measured_q
         q = q_ref(sim, ex.ref)
-        pos, R = self.target_fn(sim)
+        (pos, R) = self.target_fn(sim)
         if getattr(self, 'grip_fn', None) is not None:
             self.grip = float(self.grip_fn(sim))
-        p, Rq = ex.kin.fk(q)
+        (p, Rq) = ex.kin.fk(q)
         c = p.copy() if getattr(self, '_carrot', None) is None else self._carrot
         if self.t == 0 and _core.SIM_FUSE and ((h := _core.fuse_take(sim, self, pos)) is not None):
             c = h
         d = np.asarray(pos, float) - c
-        n, run = (float(np.linalg.norm(d)), self.vmax * CONTROL_DT)
+        (n, run) = (float(np.linalg.norm(d)), self.vmax * CONTROL_DT)
         arrived = n <= run
         c = np.asarray(pos, float).copy() if arrived else c + d * (run / n)
         self._carrot = c
@@ -221,7 +241,7 @@ class Move(MoveTo):
             return (unwind, self.grip, False)
         e = dp + 0.05 * dr
         if e < getattr(self, '_best', np.inf) - 0.001:
-            self._best, self._best_t = (e, self.t)
+            (self._best, self._best_t) = (e, self.t)
         elif self.t - getattr(self, '_best_t', 0) > PROGRESS_TICKS:
             ex.timeouts.append('stalled:' + self.name)
             return (np.zeros(6), self.grip, True)
@@ -230,6 +250,8 @@ class Move(MoveTo):
         wcap = self.wmax if getattr(self, 'fast_turn', False) else min(self.wmax, WMAX)
         max_ang = min(wcap * CONTROL_DT, max(self.gain * dr, min(dr, MIN_ANG)) + 0.0001)
         dq = ex.kin.ik_step(q, c, R, max_lin=max_lin, max_ang=max_ang)
+        if getattr(self, 'stall_guard_only', False):
+            return _stall_exit_guarded(self, ex, ex.kin.limit(q, dq), dq)
         return _stall_exit(self, ex, ex.kin.limit(q, dq))
 
 class Recover(Phase):
@@ -238,7 +260,7 @@ class Recover(Phase):
 
     def __init__(self, name, ok_fn=None, grip: float | None=None, **kw):
         super().__init__(name, **kw)
-        self.ok_fn, self.grip = (ok_fn, grip)
+        (self.ok_fn, self.grip) = (ok_fn, grip)
 
     def step(self, ex, sim):
         g = ex.g_free_cmd() if self.grip is None else self.grip
@@ -269,12 +291,12 @@ class MoveDirect(Move):
         from rc_engine.tasks.tabletop import CONTROL_DT
         from .core import measured_q
         q = q_ref(sim, ex.ref)
-        pos, R = self.target_fn(sim)
+        (pos, R) = self.target_fn(sim)
         if getattr(self, 'grip_fn', None) is not None:
             self.grip = float(self.grip_fn(sim))
-        p, Rq = ex.kin.fk(q)
-        e_p, e_r = (pos - p, rot_err(R, Rq) if R is not None else np.zeros(3))
-        dp, dr = (float(np.linalg.norm(e_p)), float(np.linalg.norm(e_r)))
+        (p, Rq) = ex.kin.fk(q)
+        (e_p, e_r) = (pos - p, rot_err(R, Rq) if R is not None else np.zeros(3))
+        (dp, dr) = (float(np.linalg.norm(e_p)), float(np.linalg.norm(e_r)))
         if dp < self.tol_pos and dr < self.tol_rot:
             return (np.zeros(6), self.grip, True)
         if (unwind := _wrist_unwind(self, ex, q, dr)) is not None:
@@ -315,7 +337,7 @@ class _Skill(PhaseExpert):
         if self.done or self.i >= len(self.phases) or self.phases[self.i].name not in self.HELD:
             self._off0 = None
             return None
-        ps, Rs = _site(sim)
+        (ps, Rs) = _site(sim)
         off = Rs.T @ (sim.part_pose(self.name)[0] - ps)
         if getattr(self, '_off0', None) is None:
             self._off0 = off
@@ -328,7 +350,7 @@ class _Skill(PhaseExpert):
 
     def _start_recovery(self, sim, reason: str) -> None:
         self._off0 = None
-        p0, R0 = _site(sim)
+        (p0, R0) = _site(sim)
         up = (np.array([p0[0], p0[1], max(p0[2] + 0.08, 0.28)]), R0)
         self.phases = [Move('recover:' + reason, lambda _s: up, OPEN_MAX, vmax=0.15, tol_pos=0.01, tol_rot=0.2, max_steps=80), Wait('recover:settle', steps=12, grip=OPEN_MAX), Recover('recover:replan', grip=OPEN_MAX)]
         self.i = 0
@@ -348,13 +370,13 @@ class _Skill(PhaseExpert):
                 new = self.phases_s3(sim)
                 if self.park:
                     new += [Move(P + 'rise', self._rise_before_park, OPEN_MAX, vmax=0.15, tol_pos=0.01, tol_rot=0.2, max_steps=80), Park('park')]
-                self.phases, self.i = (new, 0)
+                (self.phases, self.i) = (new, 0)
                 self.phase = new[0].name
                 new[0].reset()
         return super().act(sim)
 
     def phases_s3(self, sim):
-        prev, _core.S3_OFF = (_core.S3_OFF, self.s3_off)
+        (prev, _core.S3_OFF) = (_core.S3_OFF, self.s3_off)
         try:
             return self.phases_for(sim)
         finally:
@@ -371,7 +393,7 @@ class _Skill(PhaseExpert):
     def held_now(self, sim) -> bool:
         if self.name not in sim.env._contact_parts():
             return False
-        m, d = (sim.model, sim.data)
+        (m, d) = (sim.model, sim.data)
         mid = 0.5 * (d.geom_xpos[m.geom('gripper/right_pad1').id] + d.geom_xpos[m.geom('gripper/left_pad1').id])
         return _dist_to_part(sim, self.name, mid) < 0.06
 
@@ -386,29 +408,29 @@ class _Skill(PhaseExpert):
 
     def _rise_before_park(self, sim):
         if 'rise' not in self._mem:
-            p, R = _site(sim)
+            (p, R) = _site(sim)
             self._mem['rise'] = (np.array([p[0], p[1], max(p[2], 0.3)]), R)
         return self._mem['rise']
 
     def _square_spot(self, sim, Rt, rise: float=0.08, z_min: float=0.34) -> np.ndarray:
-        p, _R = _site(sim)
+        (p, _R) = _site(sim)
         home = np.array([0.5, -0.1])
         d = float(np.linalg.norm(home - p[:2]))
-        best, best_m = (None, -np.inf)
+        (best, best_m) = (None, -np.inf)
         for f in np.linspace(0.0, 1.0, 6):
             xy = p[:2] + f * (home - p[:2]) * min(1.0, 0.2 / max(1e-06, d))
             t = np.array([xy[0], xy[1], max(p[2] + rise, z_min)])
-            q, ok = self.kin.solve_ik(q_ref(sim, self.ref), t, Rt, iters=150)
+            (q, ok) = self.kin.solve_ik(q_ref(sim, self.ref), t, Rt, iters=150)
             m = self.kin.box_margin(q) if ok else -1.0
             m = m if abs(math.sin(q[4])) >= 0.3 else min(m, 0.0)
             if m > best_m + 0.0001:
-                best, best_m = (t, m)
+                (best, best_m) = (t, m)
             if m >= 0.035:
                 break
         return best
 
     def _square(self, sim, first_fn, grip):
-        _p, Rs = _site(sim)
+        (_p, Rs) = _site(sim)
         out = []
         if Rs[2, 2] > -0.8:
 
@@ -418,13 +440,13 @@ class _Skill(PhaseExpert):
                 return (self._mem['square'], first_fn(s)[1])
             sq = Move(R + 'square', target, grip, vmax=0.15, tol_pos=0.02, tol_rot=0.15, max_steps=150)
             if SIM_FAST_TURN:
-                sq.wmax, sq.fast_turn = (SIM_SQUARE_W, True)
+                (sq.wmax, sq.fast_turn) = (SIM_SQUARE_W, True)
             out.append(sq)
 
         def over(s):
             if 'over' not in self._mem:
-                p, Rn = _site(s)
-                t, Rt = first_fn(s)
+                (p, Rn) = _site(s)
+                (t, Rt) = first_fn(s)
                 hi = self.seat.top_z + 0.24
                 near = any((self.seat.pose.distance(p[:2] + f * (t[:2] - p[:2])) < 0.06 for f in np.linspace(0, 1, 11)))
                 far = float(np.linalg.norm(t[:2] - p[:2])) > 0.04
@@ -452,7 +474,7 @@ class SeatNut(_Skill):
     def phases_for(self, sim):
         out = self._nut_phases(sim)
         if REAL_EDGE_CLEAR and (not self.held_now(sim)):
-            p, _Rs = _site(sim)
+            (p, _Rs) = _site(sim)
             if _pad_low_z(sim) < self.seat.top_z + REAL_RISE_LOW and self.seat.pose.distance(p[:2]) < REAL_RISE_NEAR:
                 self._mem.pop('fx_rise', None)
                 out = [Move(R + 'fx_rise', self._fx_rise, getattr(self, 'g_pre', OPEN_MAX), vmax=0.08, tol_pos=0.005, tol_rot=0.2, max_steps=80)] + out
@@ -460,15 +482,15 @@ class SeatNut(_Skill):
 
     def _fx_rise(self, sim):
         if 'fx_rise' not in self._mem:
-            p, Rs = _site(sim)
+            (p, Rs) = _site(sim)
             dz = self.seat.top_z + REAL_RISE_TO - _pad_low_z(sim)
             self._mem['fx_rise'] = (np.array([p[0], p[1], p[2] + max(0.0, dz)]), Rs)
         return self._mem['fx_rise']
 
     def _nut_phases(self, sim):
-        af, t = (self.p.across_flats, self.p.thickness)
+        (af, t) = (self.p.across_flats, self.p.thickness)
         self.g_pre = open_cmd(af)
-        fast, slow = (self.rt(FAST, 'transit'), 0.08)
+        (fast, slow) = (self.rt(FAST, 'transit'), 0.08)
         held = self.held_now(sim)
         topple = []
         if not self._flat(sim) and (not held) and self._edge_mode(sim):
@@ -485,18 +507,18 @@ class SeatNut(_Skill):
         return sq + topple + pick + [carry, Move(R + 'preplace', self._preplace, CLOSED, vmax=0.05, tol_pos=0.0015, tol_rot=0.02, max_steps=80), Move(P + 'drop', self._drop, CLOSED, vmax=0.04, tol_pos=0.0015, tol_rot=0.03, max_steps=100), GripRamp(P + 'release', self.g_pre, steps=5), Wait(P + 'settle', steps=2, grip=self.g_pre), Recover(P + 'recover'), Move(P + 'retreat', self._retreat, self.g_pre, vmax=0.15, tol_pos=0.01, tol_rot=0.1, max_steps=100)]
 
     def _flat(self, sim) -> bool:
-        _pos, R = sim.part_pose(self.name)
+        (_pos, R) = sim.part_pose(self.name)
         return abs(R[2, 2]) > 0.9
 
     def _in_entry(self, sim) -> bool:
         from rc_engine.tasks.fixture import hex_fit_yaw
-        pos, R = sim.part_pose(self.name)
+        (pos, R) = sim.part_pose(self.name)
         err = (math.atan2(R[1, 0], R[0, 0]) - self.seat.flat_normal_yaw) % (math.pi / 3)
         bottom = float(pos[2]) - 0.5 * self.p.thickness
         return abs(R[2, 2]) > math.cos(math.radians(4.0)) and float(np.linalg.norm(pos[:2] - np.asarray(self.seat.xy))) < 0.004 and (self.seat.floor_z < bottom < self.seat.top_z + HOVER - 0.005) and (min(err, math.pi / 3 - err) <= hex_fit_yaw(self.p.across_flats, self.seat.across_flats))
 
     def _topple_room(self, sim):
-        pos, R = sim.part_pose(self.name)
+        (pos, R) = sim.part_pose(self.name)
         n = R[:, 2].copy()
         n[2] = 0.0
         n /= max(1e-06, np.linalg.norm(n))
@@ -513,12 +535,12 @@ class SeatNut(_Skill):
     def _edge_mode(self, sim) -> bool:
         if self._mem.get('topple_try', 0) >= 2:
             return True
-        n, room = self._topple_room(sim)
+        (n, room) = self._topple_room(sim)
         return room(n) < 0.0
 
     def _topple_dir(self, sim):
         if 'tdir' not in self._mem:
-            n, room = self._topple_room(sim)
+            (n, room) = self._topple_room(sim)
             if room(n) < 0.0 <= room(-n):
                 n = -n
             if self._mem.get('topple_try', 0) % 2 == 1:
@@ -527,7 +549,7 @@ class SeatNut(_Skill):
         return self._mem['tdir']
 
     def _topple_site(self, sim, s_along: float, tip_z: float):
-        pos, _R = sim.part_pose(self.name)
+        (pos, _R) = sim.part_pose(self.name)
         n = self._topple_dir(sim)
         c = self._mem.setdefault('tc', pos.copy())
         p = c + n * s_along
@@ -536,12 +558,12 @@ class SeatNut(_Skill):
         if 'tyaw' not in self._mem:
             y0 = math.atan2(n[1], n[0])
             q0 = q_ref(sim, self.ref)
-            best, best_m = (y0, -np.inf)
+            (best, best_m) = (y0, -np.inf)
             for y in (y0, y0 + math.pi):
-                q, ok = self.kin.solve_ik(q0, target, down_R(y), iters=200)
+                (q, ok) = self.kin.solve_ik(q0, target, down_R(y), iters=200)
                 m = self.kin.box_margin(q) if ok and hasattr(self.kin, 'box_margin') else -1.0
                 if m > best_m + 0.005:
-                    best, best_m = (y, m)
+                    (best, best_m) = (y, m)
             self._mem['tyaw'] = best
         return (target, down_R(self._mem['tyaw']))
 
@@ -578,7 +600,7 @@ class SeatNut(_Skill):
     EDGE_RELEASE = 0.002
 
     def _edge_geom(self, sim):
-        pos, R = sim.part_pose(self.name)
+        (pos, R) = sim.part_pose(self.name)
         n = R[:, 2].copy()
         n[2] = 0.0
         n /= max(1e-06, np.linalg.norm(n))
@@ -594,7 +616,7 @@ class SeatNut(_Skill):
 
     def _cam_sign(self, sim) -> float:
         if 'cam_sign' not in self._mem:
-            ps, Rs = _site(sim)
+            (ps, Rs) = _site(sim)
             c = sim.data.geom_xpos[sim.model.geom('wrist_camera_collision').id]
             self._mem['cam_sign'] = 1.0 if float((Rs.T @ (c - ps))[0]) >= 0 else -1.0
         return self._mem['cam_sign']
@@ -603,7 +625,7 @@ class SeatNut(_Skill):
         return PAD_HALF_W - 0.5 * self.p.thickness + self.EDGE_RAISE * self.p.thickness
 
     def _edge_pick(self, sim):
-        pos, f, width, _low = self._edge_geom(sim)
+        (pos, f, width, _low) = self._edge_geom(sim)
         if 'eyaw' not in self._mem:
             best = None
             for y in (math.atan2(f[1], f[0]), math.atan2(f[1], f[0]) + math.pi):
@@ -621,18 +643,18 @@ class SeatNut(_Skill):
         return (pos + up * self._edge_h(), y)
 
     def _edge_site_z(self, sim) -> float:
-        pos, _f, width, low = self._edge_geom(sim)
+        (pos, _f, width, low) = self._edge_geom(sim)
         tip = low + TIP_CLEAR
         if REAL_EDGE_CLEAR and low < self.seat.top_z + TOP_CLEAR and (float(np.linalg.norm(np.asarray(pos[:2]) - np.asarray(self.seat.xy))) < REAL_EDGE_NEAR):
             tip = max(tip, self.seat.top_z + TOP_CLEAR)
         return tip + pad_depth(width) + PAD_HALF_LEN
 
     def _edge_hover(self, sim):
-        c, y = self._edge_pick(sim)
+        (c, y) = self._edge_pick(sim)
         return (np.array([c[0], c[1], self._edge_site_z(sim) + 0.08]), down_R(y))
 
     def _edge_grasp(self, sim):
-        c, y = self._edge_pick(sim)
+        (c, y) = self._edge_pick(sim)
         return (np.array([c[0], c[1], self._edge_site_z(sim)]), down_R(y))
 
     def _edge_lifted(self, sim) -> bool:
@@ -659,10 +681,10 @@ class SeatNut(_Skill):
         cam = m.geom('wrist_camera_collision').id
         nut = np.array([self.seat.xy[0], self.seat.xy[1], self.seat.top_z + self.EDGE_RELEASE + 0.5 * self.p.thickness])
         q0 = q_ref(sim, self.ref)
-        best, best_k = (-np.inf, 0)
+        (best, best_k) = (-np.inf, 0)
         for k in range(6):
             Rt = self._edge_R(Rh, k)
-            q, ok = self.kin.solve_ik(q0, nut - Rt @ off, Rt, iters=200)
+            (q, ok) = self.kin.solve_ik(q0, nut - Rt @ off, Rt, iters=200)
             if not ok:
                 continue
             d2.qpos[:6] = q
@@ -680,13 +702,13 @@ class SeatNut(_Skill):
             sing = abs(math.sin(q[4]))
             score = min(bm / 0.05, (dist - 0.003) / 0.01, (camd - 0.07) / 0.03, (sing - 0.25) / 0.3)
             if score > best:
-                best, best_k = (score, k)
+                (best, best_k) = (score, k)
         self._mem['edge_score'] = best
         return best_k
 
     def _edge_target(self, sim, nut_c):
-        ps, Rs = _site(sim)
-        pn, Rn = sim.part_pose(self.name)
+        (ps, Rs) = _site(sim)
+        (pn, Rn) = sim.part_pose(self.name)
         Rh = Rs.T @ Rn
         off = Rs.T @ (pn - ps)
         if 'ek' not in self._mem:
@@ -697,7 +719,7 @@ class SeatNut(_Skill):
 
     def _edge_turn(self, sim):
         if 'turn_c' not in self._mem:
-            pn, _R = sim.part_pose(self.name)
+            (pn, _R) = sim.part_pose(self.name)
             self._mem['turn_c'] = np.array([pn[0], pn[1], max(pn[2], 0.25)])
         return self._edge_target(sim, self._mem['turn_c'])
 
@@ -716,14 +738,14 @@ class SeatNut(_Skill):
     def _edge_phases(self, sim):
         g = open_cmd(self._edge_width(sim))
         self.g_pre = g
-        fast, slow = (self.rt(FAST, 'transit'), 0.08)
+        (fast, slow) = (self.rt(FAST, 'transit'), 0.08)
         return [Move(R + 'edge_hover', self._edge_hover, g, vmax=fast, tol_pos=0.006, tol_rot=0.04, max_steps=200), Move(R + 'edge_descend', self._edge_grasp, g, vmax=slow, tol_pos=0.003, tol_rot=0.03, max_steps=120), GripRamp(R + 'edge_close', CLOSED, steps=8), Move(R + 'lift', self._lift, CLOSED, vmax=self.rt(0.15, 'lift'), tol_pos=0.01, tol_rot=0.08, max_steps=120), Check(R + 'lifted', self._edge_lifted, on_fail=R + 'edge_hover', grip=CLOSED), Move(R + 'turn', self._edge_turn, CLOSED, vmax=0.12, tol_pos=0.01, tol_rot=0.05, max_steps=200), Move(R + 'carry', self._edge_carry, CLOSED, vmax=FAST, tol_pos=0.006, tol_rot=0.03, max_steps=250), Move(R + 'preplace', self._edge_preplace, CLOSED, vmax=0.05, tol_pos=0.0015, tol_rot=0.02, max_steps=80), Move(P + 'drop', self._edge_drop, CLOSED, vmax=0.04, tol_pos=0.0015, tol_rot=0.03, max_steps=100), GripRamp(P + 'release', g, steps=5), Wait(P + 'settle', steps=2, grip=g), Recover(P + 'recover'), Move(P + 'retreat', self._retreat, g, vmax=0.15, tol_pos=0.01, tol_rot=0.1, max_steps=100)]
 
     def _flat_yaw(self, R) -> float:
         return math.atan2(R[1, 0], R[0, 0])
 
     def _grasp_yaw(self, ex, sim) -> float:
-        pos, R = sim.part_pose(self.name)
+        (pos, R) = sim.part_pose(self.name)
         psi = self._flat_yaw(R)
         ref = self._mem.get('gyaw', _finger_yaw_now(ex, sim))
         half = 0.5 * self.p.across_flats + 0.014 + 0.0075
@@ -736,32 +758,32 @@ class SeatNut(_Skill):
         return tip_z + pad_depth(self.p.across_flats) + PAD_HALF_LEN
 
     def _hover(self, sim):
-        pos, _R = sim.part_pose(self.name)
+        (pos, _R) = sim.part_pose(self.name)
         z = self._grasp_site_z(pos[2] - 0.5 * self.p.thickness) + 0.08
         return (np.array([pos[0], pos[1], z]), down_R(self._grasp_yaw(self, sim)))
 
     def _grasp(self, sim):
-        pos, _R = sim.part_pose(self.name)
+        (pos, _R) = sim.part_pose(self.name)
         z = self._grasp_site_z(pos[2] - 0.5 * self.p.thickness)
         return (np.array([pos[0], pos[1], z]), down_R(self._grasp_yaw(self, sim)))
 
     def _lift(self, sim):
         if 'lift' not in self._mem:
-            p, R = _site(sim)
+            (p, R) = _site(sim)
             self._mem['lift'] = (np.array([p[0], p[1], max(p[2] + 0.1, 0.3)]), down_R(self._mem.get('gyaw', 0.0)))
         return self._mem['lift']
 
     def _lifted(self, sim) -> bool:
         self._mem.pop('lift', None)
-        pos, _R = sim.part_pose(self.name)
+        (pos, _R) = sim.part_pose(self.name)
         ok = pos[2] - 0.5 * self.p.thickness > 0.04
         if not ok:
             self._mem.pop('gyaw', None)
         return ok
 
     def _place_target(self, sim, nut_z: float):
-        ps, Rs = _site(sim)
-        pn, Rn = sim.part_pose(self.name)
+        (ps, Rs) = _site(sim)
+        (pn, Rn) = sim.part_pose(self.name)
         yaw_now = math.atan2(Rs[1, 1], Rs[0, 1])
         eps = (self._flat_yaw(Rn) - yaw_now + math.pi / 6) % (math.pi / 3) - math.pi / 6
         yaw_t = self.seat.flat_normal_yaw - eps
@@ -777,8 +799,8 @@ class SeatNut(_Skill):
         return self._place_target(sim, self.seat.top_z + 0.5 * self.p.thickness + HOVER)
 
     def _drop(self, sim):
-        pn, _Rn = sim.part_pose(self.name)
-        ps, _Rs = _site(sim)
+        (pn, _Rn) = sim.part_pose(self.name)
+        (ps, _Rs) = _site(sim)
         want = self.seat.floor_z + 0.5 * self.p.thickness + 0.001
         room = _pad_low_z(sim) - (self.seat.top_z + TOP_CLEAR)
         nut_z = max(want, pn[2] - room)
@@ -786,7 +808,7 @@ class SeatNut(_Skill):
 
     def _retreat(self, sim):
         if 'retreat' not in self._mem:
-            p, R = _site(sim)
+            (p, R) = _site(sim)
             self._mem['retreat'] = (np.array([p[0], p[1], p[2] + 0.1]), R)
         return self._mem['retreat']
 BOLT_RELEASE_ABOVE = 0.001
@@ -794,13 +816,17 @@ GRASP_TOL_POS = 0.001
 GRASP_TOL_ROT = 0.015
 SI_SIDEINSERT = os.environ.get('RC_SI_SIDEINSERT', '1') == '1'
 SIDE_INSERT_SIM = True
+SI_M24SEAT = os.environ.get('RC_SI_M24SEAT', '1') == '1'
+M24SEAT_SIM = True
+SI_THRUDROP = os.environ.get('RC_SI_THRUDROP', '1') == '1'
+THRUDROP_SIM = False
 SIDE_MAX_DIAMETER = 0.0165
 SIDE_FORCE_MAX = 90.0
 SIDE_Q_MIN = 0.8
 SIDE_PERTURB_DEG = 3.0
 SIDE_ROLLOUT_STEPS = 600
-SIDE_SLIDE_G, SIDE_SLIDE_STEPS = (0.22, 10)
-SIDE_TIP_IN, SIDE_GAP = (0.015, 0.002)
+(SIDE_SLIDE_G, SIDE_SLIDE_STEPS) = (0.22, 10)
+(SIDE_TIP_IN, SIDE_GAP) = (0.015, 0.002)
 _SNAP_ATTRS = ('target', 'q_cmd', 'step_count', 'hold', 'hold_quality', 'hold_quality_limit', '_first_met', 'last_eval', 'protective_stop', 'safety_peaks')
 _SIDE_ROLLOUT = [False]
 
@@ -817,10 +843,10 @@ def _sim_snapshot(sim):
 def _sim_restore(sim, snap) -> None:
     import copy
     import mujoco
-    st, attrs, obs, meter = snap
+    (st, attrs, obs, meter) = snap
     env = sim.env
     mujoco.mj_setState(env.model, env.data, st, mujoco.mjtState.mjSTATE_INTEGRATION)
-    for k, v in attrs.items():
+    for (k, v) in attrs.items():
         setattr(env, k, copy.deepcopy(v))
     if meter is not None:
         env._safety._f[:] = meter
@@ -836,7 +862,7 @@ def _lean_bolt(sim, name: str, deg: float) -> None:
     axis = np.cross(a, np.array([0.0, 0.0, 1.0]))
     axis /= max(1e-09, np.linalg.norm(axis))
     pivot = np.array([pts['head'][0], pts['head'][1], 0.0])
-    pos, Rb = env.part_pose(name)
+    (pos, Rb) = env.part_pose(name)
     ang = math.radians(deg)
     K = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
     Rr = np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * K @ K
@@ -855,8 +881,9 @@ class InsertBolt(_Skill):
     def phases_for(self, sim):
         self.width = self.p.across_flats
         self.g_pre = open_cmd(self.width, margin=0.016)
-        fast, slow = (FAST, 0.08)
-        push, regrasp = ([], [])
+        self._mem['thin_ring'] = bool(self.goal.on) and 0.0 < 0.5 * float(self.p.across_flats) - 0.5 * float(getattr(_part(sim, self.goal.on), 'hole', 0.0)) < 0.003
+        (fast, slow) = (FAST, 0.08)
+        (push, regrasp) = ([], [])
         start = 'held' if self.held_now(sim) else self._start(sim)
         if start in ('held', 'head_up'):
             return self._upright_phases(sim, held=start == 'held')
@@ -870,11 +897,20 @@ class InsertBolt(_Skill):
             sf = SIM_FAST_TURN
             push = [Move(R + 'push_turn', self._push_turn_spot, CLOSED, vmax=SIM_PUSH_TURN_V if sf else 0.1, tol_pos=0.02, tol_rot=0.12, max_steps=120), Move(R + 'push_above', self._push_above, CLOSED, vmax=fast, tol_pos=0.006, tol_rot=0.05, max_steps=200), Move(R + 'push_down', self._push_down, CLOSED, vmax=SIM_PUSH_DOWN_V if sf else slow, tol_pos=0.004, tol_rot=0.05, max_steps=100), Move(R + 'push', self._push, CLOSED, vmax=0.08, tol_pos=0.004, tol_rot=0.05, max_steps=100), Move(R + 'push_up', self._push_up, CLOSED, vmax=SIM_PUSH_UP_V if sf else 0.15, tol_pos=0.01, tol_rot=0.1, max_steps=80), Wait(R + 'push_settle', steps=2, grip=CLOSED), Check(R + 'pushed_over', self._pushed, on_fail=R + 'push_turn', grip=CLOSED)]
         sq = [] if regrasp else self._square(sim, self._push_above if push else self._hover, CLOSED if push else self.g_pre)
-        return sq + regrasp + push + [Move(R + 'hover', self._hover, self.g_pre, vmax=fast, tol_pos=0.006, tol_rot=0.04, max_steps=200), Move(R + 'descend', self._grasp, self.g_pre, vmax=slow, tol_pos=GRASP_TOL_POS, tol_rot=GRASP_TOL_ROT, max_steps=120), GripRamp(R + 'close', CLOSED, steps=8), Move(R + 'lift', self._lift, CLOSED, vmax=0.15, tol_pos=0.01, tol_rot=0.08, max_steps=120), Check(R + 'lifted', self._lifted, on_fail=R + 'hover', grip=CLOSED), *self._turn_phases(fast), Check(R + 'held_turn', self._held, on_fail=R + 'hover', grip=CLOSED), Move(R + 'carry', self._carry, CLOSED, vmax=fast, tol_pos=0.006, tol_rot=0.03, max_steps=250), Move(R + 'preplace', self._preplace, CLOSED, vmax=0.05, tol_pos=0.0015, tol_rot=0.02, max_steps=100), Check(R + 'held_preplace', self._held, on_fail=R + 'hover', grip=CLOSED)] + self._place_phases()
+        return sq + regrasp + push + [Move(R + 'hover', self._hover, self.g_pre, vmax=fast, tol_pos=0.006, tol_rot=0.04, max_steps=200), Move(R + 'descend', self._grasp, self.g_pre, vmax=slow, tol_pos=GRASP_TOL_POS, tol_rot=GRASP_TOL_ROT, max_steps=120), GripRamp(R + 'close', CLOSED, steps=8), Move(R + 'lift', self._lift, CLOSED, vmax=0.15, tol_pos=0.01, tol_rot=0.08, max_steps=120), Check(R + 'lifted', self._lifted, on_fail=R + 'hover', grip=CLOSED), *self._turn_phases(fast), Check(R + 'held_turn', self._held, on_fail=R + 'hover', grip=CLOSED), Move(R + 'carry', self._carry, CLOSED, vmax=fast, tol_pos=0.006, tol_rot=0.03, max_steps=250), self._preplace_move(), Check(R + 'held_preplace', self._held, on_fail=R + 'hover', grip=CLOSED)] + self._place_phases()
+
+    def _preplace_move(self):
+        m = Move(R + 'preplace', self._preplace, CLOSED, vmax=0.05, tol_pos=0.0015, tol_rot=0.02, max_steps=100)
+        if SI_M24SEAT and M24SEAT_SIM:
+            m.no_stall = True
+        return m
 
     def _place_phases(self):
         slide = [GripRamp(P + 'release_slide', SIDE_SLIDE_G, steps=SIDE_SLIDE_STEPS)] if self._mem.get('side_plan') else []
-        return [Move(P + 'drop', self._drop, CLOSED, vmax=0.04, tol_pos=0.0015, tol_rot=0.03, max_steps=120), *slide, GripRamp(P + 'release', self.g_pre, steps=5), Wait(P + 'settle', steps=2, grip=self.g_pre), Move(P + 'backoff', self._backoff, self.g_pre, vmax=0.1, tol_pos=0.006, tol_rot=0.1, max_steps=100), Recover(P + 'recover'), Move(P + 'retreat', self._retreat, self.g_pre, vmax=0.15, tol_pos=0.01, tol_rot=0.1, max_steps=100)]
+        drop = Move(P + 'drop', self._drop, CLOSED, vmax=0.04, tol_pos=0.0015, tol_rot=0.03, max_steps=120)
+        if self._mem.get('thin_ring'):
+            drop = _guard_stall(drop)
+        return [drop, *slide, GripRamp(P + 'release', self.g_pre, steps=5), Wait(P + 'settle', steps=2, grip=self.g_pre), Move(P + 'backoff', self._backoff, self.g_pre, vmax=0.1, tol_pos=0.006, tol_rot=0.1, max_steps=100), Recover(P + 'recover'), Move(P + 'retreat', self._retreat, self.g_pre, vmax=0.15, tol_pos=0.01, tol_rot=0.1, max_steps=100)]
 
     def _upright_phases(self, sim, held: bool):
         self.width = self.p.across_flats
@@ -882,7 +918,7 @@ class InsertBolt(_Skill):
         if held and self._in_entry(sim):
             return self._place_phases()
         side = [] if held else [Move(R + 'side_back', lambda s: self._side_pose(s, 0.08), self.g_pre, vmax=self.rt(0.3, 'transit'), tol_pos=0.005, tol_rot=0.04, max_steps=250), Move(R + 'side_in', lambda s: self._side_pose(s, 0.0), self.g_pre, vmax=0.05, tol_pos=0.002, tol_rot=0.03, max_steps=120), GripRamp(R + 'side_close', CLOSED, steps=8), Recover(R + 'side_held', ok_fn=self._held, grip=CLOSED)]
-        return side + [Move(R + 'lift_out', self._lift_out, CLOSED, vmax=0.04, tol_pos=0.004, tol_rot=0.05, max_steps=150), Move(R + 'carry', self._carry, CLOSED, vmax=0.3, tol_pos=0.006, tol_rot=0.03, max_steps=250), Move(R + 'preplace', self._preplace, CLOSED, vmax=0.05, tol_pos=0.0015, tol_rot=0.02, max_steps=100), Check(R + 'held_preplace', self._held, on_fail=R + 'side_back' if not held else R + 'preplace', grip=CLOSED)] + self._place_phases()
+        return side + [Move(R + 'lift_out', self._lift_out, CLOSED, vmax=0.04, tol_pos=0.004, tol_rot=0.05, max_steps=150), Move(R + 'carry', self._carry, CLOSED, vmax=0.3, tol_pos=0.006, tol_rot=0.03, max_steps=250), self._preplace_move(), Check(R + 'held_preplace', self._held, on_fail=R + 'side_back' if not held else R + 'preplace', grip=CLOSED)] + self._place_phases()
 
     def _lean_side_frame(self, sim):
         pts = sim.env.bolt_points(self.name)
@@ -894,10 +930,10 @@ class InsertBolt(_Skill):
         return (pts, a, np.column_stack([x, np.cross(z, x), z]))
 
     def _lean_side_pose(self, sim, back: float):
-        pts, a, Rt = self._lean_side_frame(sim)
+        (pts, a, Rt) = self._lean_side_frame(sim)
         g = pts['centre'] + a * (self.p.under_head_x - PAD_HALF_W - SIDE_GAP)
         from .core import finger_depths
-        _pad, tip = finger_depths(self.p.diameter)
+        (_pad, tip) = finger_depths(self.p.diameter)
         low = g[2] - PAD_HALF_W * abs(float(a[2])) - SIDE_TIP_IN * abs(float(Rt[2, 2])) - 0.004
         floor = TABLE_Z + TIP_CLEAR + 0.003
         if low < floor:
@@ -906,7 +942,7 @@ class InsertBolt(_Skill):
 
     def _lean_side_out(self, sim):
         if 'lso' not in self._mem:
-            p, Rs = _site(sim)
+            (p, Rs) = _site(sim)
             self._mem['lso'] = (p - 0.06 * Rs[:, 2] + np.array([0.0, 0.0, 0.04]), Rs.copy())
         return self._mem['lso']
 
@@ -917,7 +953,7 @@ class InsertBolt(_Skill):
         from .reorient import Canon, Reorient
         rg = Reorient(self, sim, self.name, Canon('bolt_head_down'), lambda _s: (np.zeros(3), 0.0), prefix='lean:')
         hover = rg.pick.phases()[0]
-        return self._square(sim, hover.target_fn, g_open) + [hover, Wait(R + 'lean_side:pick:descend', 2, g_open), Move(R + 'lean_side_back', lambda s: self._lean_side_pose(s, 0.08), g_open, vmax=0.3, tol_pos=0.005, tol_rot=0.04, max_steps=250), Move(R + 'lean_side_in', lambda s: self._lean_side_pose(s, 0.0), g_open, vmax=0.05, tol_pos=0.002, tol_rot=0.03, max_steps=120), GripRamp(R + 'lean_side_close', CLOSED, steps=8), Recover(R + 'lean_side_held', ok_fn=self._held, grip=CLOSED), Move(R + 'lean_side_out', self._lean_side_out, CLOSED, vmax=0.08, tol_pos=0.005, tol_rot=0.05, max_steps=100), *self._turn_phases(fast), Check(R + 'held_turn', self._held, on_fail=R + 'lean_side_back', grip=CLOSED), Move(R + 'carry', self._carry, CLOSED, vmax=fast, tol_pos=0.006, tol_rot=0.03, max_steps=250), Move(R + 'preplace', self._preplace, CLOSED, vmax=0.05, tol_pos=0.0015, tol_rot=0.02, max_steps=100), Check(R + 'held_preplace', self._held, on_fail=R + 'lean_side_back', grip=CLOSED)] + self._place_phases()
+        return self._square(sim, hover.target_fn, g_open) + [hover, Wait(R + 'lean_side:pick:descend', 2, g_open), Move(R + 'lean_side_back', lambda s: self._lean_side_pose(s, 0.08), g_open, vmax=0.3, tol_pos=0.005, tol_rot=0.04, max_steps=250), Move(R + 'lean_side_in', lambda s: self._lean_side_pose(s, 0.0), g_open, vmax=0.05, tol_pos=0.002, tol_rot=0.03, max_steps=120), GripRamp(R + 'lean_side_close', CLOSED, steps=8), Recover(R + 'lean_side_held', ok_fn=self._held, grip=CLOSED), Move(R + 'lean_side_out', self._lean_side_out, CLOSED, vmax=0.08, tol_pos=0.005, tol_rot=0.05, max_steps=100), *self._turn_phases(fast), Check(R + 'held_turn', self._held, on_fail=R + 'lean_side_back', grip=CLOSED), Move(R + 'carry', self._carry, CLOSED, vmax=fast, tol_pos=0.006, tol_rot=0.03, max_steps=250), self._preplace_move(), Check(R + 'held_preplace', self._held, on_fail=R + 'lean_side_back', grip=CLOSED)] + self._place_phases()
 
     def _side_plan_ok(self, sim) -> bool:
         env = sim.env
@@ -934,12 +970,12 @@ class InsertBolt(_Skill):
                     if self._start(sim) != 'leaning':
                         return False
                 ex = InsertBolt(sim, self.goal, park=False)
-                hold, qmin, ok, fmax, n, why = (0, 1.0, False, 0.0, 0, 'steps')
+                (hold, qmin, ok, fmax, n, why) = (0, 1.0, False, 0.0, 0, 'steps')
                 for n in range(1, SIDE_ROLLOUT_STEPS + 1):
                     if ex.done or ex.retries or ex.recoveries:
                         why = 'done' if ex.done else 'retry' if ex.retries else 'recovery'
                         break
-                    dq, g = ex.act(sim)
+                    (dq, g) = ex.act(sim)
                     dq = np.clip(np.nan_to_num(np.asarray(dq, float)), -MAX_DQ, MAX_DQ)
                     peaks = getattr(env, 'safety_peaks', None)
                     if isinstance(peaks, dict):
@@ -984,7 +1020,7 @@ class InsertBolt(_Skill):
 
     def _lift_out(self, sim):
         if 'lift_out' not in self._mem:
-            ps, Rs, a_h, tip_h, _g = self._in_hand(sim)
+            (ps, Rs, a_h, tip_h, _g) = self._in_hand(sim)
             tip = sim.env.bolt_points(self.name)['tip']
             R_t = self._target_R(sim, a_h)
             if float(np.linalg.norm(tip[:2] - np.asarray(self.seat.xy))) < 0.06:
@@ -992,8 +1028,8 @@ class InsertBolt(_Skill):
             else:
                 t = np.array([tip[0], tip[1], max(tip[2] + 0.15, 0.25)])
             self._mem['lift_out'] = (t, R_t, tip_h)
-        t, R_t, _tip_h0 = self._mem['lift_out']
-        _ps, _Rs, _a, tip_h, _g = self._in_hand(sim)
+        (t, R_t, _tip_h0) = self._mem['lift_out']
+        (_ps, _Rs, _a, tip_h, _g) = self._in_hand(sim)
         return (t - R_t @ tip_h, R_t)
 
     def _side_pose(self, sim, back: float):
@@ -1016,17 +1052,17 @@ class InsertBolt(_Skill):
         return (pos, Rt)
 
     def _lying(self, sim) -> bool:
-        _pos, R = sim.part_pose(self.name)
+        (_pos, R) = sim.part_pose(self.name)
         return abs(R[2, 0]) < 0.3
 
     def _stage_xy(self, sim) -> np.ndarray:
-        env, pose = (sim.env, self.seat.pose)
-        _hx, hy = pose.to_local(self.seat.xy)
+        (env, pose) = (sim.env, self.seat.pose)
+        (_hx, hy) = pose.to_local(self.seat.xy)
         r = 0.5 * self.p.across_flats
         from rc_engine.tasks.fixture import HALF_FOOTPRINT
         nominal = np.array(pose.to_world((-(HALF_FOOTPRINT[0] + 0.065 + r), hy)))
         others = [n for n in env._parts if n != self.name and (n in {tp.name for tp in env.task.parts} or n in env.active_clutter)]
-        best, best_d = (nominal, math.inf)
+        (best, best_d) = (nominal, math.inf)
         for dx in np.arange(-0.1, 0.101, 0.02):
             for dy in np.arange(-0.1, 0.101, 0.02):
                 q = nominal + np.array([dx, dy])
@@ -1037,11 +1073,11 @@ class InsertBolt(_Skill):
                     continue
                 d = float(np.linalg.norm(q - nominal))
                 if d < best_d:
-                    best, best_d = (q, d)
+                    (best, best_d) = (q, d)
         return best
 
     def _start(self, sim) -> str:
-        _pos, R = sim.part_pose(self.name)
+        (_pos, R) = sim.part_pose(self.name)
         z = float(R[2, 0])
         if abs(z) < 0.3:
             return 'lying'
@@ -1096,7 +1132,7 @@ class InsertBolt(_Skill):
         reach = self.p.length + self.p.head_height
         others = [n for n in sim.env._parts if n != self.name and sim.part_pose(n)[0][2] < 0.3]
         a0 = math.atan2(away[1], away[0])
-        best, best_room = (np.asarray(away[:2], float), -np.inf)
+        (best, best_room) = (np.asarray(away[:2], float), -np.inf)
         for k in sorted(range(-6, 7), key=abs):
             a = a0 + math.radians(30.0 * k)
             n = np.array([math.cos(a), math.sin(a)])
@@ -1106,11 +1142,11 @@ class InsertBolt(_Skill):
             if room >= 0.0:
                 return n
             if room > best_room:
-                best, best_room = (n, room)
+                (best, best_room) = (n, room)
         return best
 
     def _push_site(self, sim, along: float, tip_z: float):
-        base, n = self._push_plan(sim)
+        (base, n) = self._push_plan(sim)
         p = base + n * along
         z = tip_z + _PADZ[0] + PAD_HALF_LEN
         sgn = -1.0 if self._mem.get('push_head_down', False) else 1.0
@@ -1118,9 +1154,9 @@ class InsertBolt(_Skill):
         return (np.array([p[0], p[1], z]), down_R(yaw))
 
     def _push_turn_spot(self, sim):
-        above, Rt = self._push_above(sim)
+        (above, Rt) = self._push_above(sim)
         if 'push_turn' not in self._mem:
-            p, Rs = _site(sim)
+            (p, Rs) = _site(sim)
             xy = above[:2] if SIM_FAST_TURN else p[:2]
             flat = Rs[2, 2] < -0.8
             self._mem['push_turn'] = np.array([xy[0], xy[1], max(p[2], 0.3)]) if flat else self._square_spot(sim, Rt, rise=0.05, z_min=0.3)
@@ -1160,12 +1196,12 @@ class InsertBolt(_Skill):
 
     def _grasp_point(self, sim):
         pts = sim.env.bolt_points(self.name)
-        pos, R = sim.part_pose(self.name)
+        (pos, R) = sim.part_pose(self.name)
         a = R[:, 0]
         return (pos + a * self._grasp_x(), a)
 
     def _grasp_yaw(self, ex, sim) -> float:
-        _g, a = self._grasp_point(sim)
+        (_g, a) = self._grasp_point(sim)
         y = math.atan2(a[1], a[0]) + math.pi / 2
         self._mem['gyaw'] = y
         return y
@@ -1175,16 +1211,16 @@ class InsertBolt(_Skill):
         return tip_z + pad_depth(self.width) + PAD_HALF_LEN
 
     def _hover(self, sim):
-        g, _a = self._grasp_point(sim)
+        (g, _a) = self._grasp_point(sim)
         return (np.array([g[0], g[1], self._grasp_site_z(g[2]) + 0.08]), down_R(self._grasp_yaw(self, sim)))
 
     def _grasp(self, sim):
-        g, _a = self._grasp_point(sim)
+        (g, _a) = self._grasp_point(sim)
         return (np.array([g[0], g[1], self._grasp_site_z(g[2])]), down_R(self._grasp_yaw(self, sim)))
 
     def _lift(self, sim):
         if 'lift' not in self._mem:
-            p, R = _site(sim)
+            (p, R) = _site(sim)
             z = p[2] + SIM_LIFT_RISE if SIM_FAST_TURN else max(p[2] + 0.12, 0.34)
             self._mem['lift'] = (np.array([p[0], p[1], z]), down_R(self._mem.get('gyaw', 0.0)))
         return self._mem['lift']
@@ -1198,9 +1234,9 @@ class InsertBolt(_Skill):
         return ok
 
     def _held(self, sim) -> bool:
-        m, d = (sim.model, sim.data)
+        (m, d) = (sim.model, sim.data)
         mid = 0.5 * (d.geom_xpos[m.geom('gripper/right_pad1').id] + d.geom_xpos[m.geom('gripper/left_pad1').id])
-        g, _a = self._grasp_point(sim)
+        (g, _a) = self._grasp_point(sim)
         ok = float(np.linalg.norm(g - mid)) < 0.05
         if not ok:
             for k in ('gyaw', 'turn_at', 'lift', 'transit_R'):
@@ -1208,7 +1244,7 @@ class InsertBolt(_Skill):
         return ok
 
     def _in_hand(self, sim):
-        ps, Rs = _site(sim)
+        (ps, Rs) = _site(sim)
         pts = sim.env.bolt_points(self.name)
         a_h = Rs.T @ pts['axis']
         tip_h = Rs.T @ (pts['tip'] - ps)
@@ -1233,16 +1269,16 @@ class InsertBolt(_Skill):
     def _tilt_margin(self, sim, tilt: float, a_h, tip_h, turn=None) -> float:
         R_t = self._upright_R(a_h, self._approach_dir(tilt))
         tip = np.array([self.seat.xy[0], self.seat.xy[1], self.seat.top_z - 0.01])
-        q, ok = self.kin.solve_ik(q_ref(sim, self.ref), tip - R_t @ tip_h, R_t, iters=300)
+        (q, ok) = self.kin.solve_ik(q_ref(sim, self.ref), tip - R_t @ tip_h, R_t, iters=300)
         if not ok:
             return -1.0
-        q2, ok2 = self.kin.solve_ik(q, tip + np.array([0.0, 0.0, 0.08]) - R_t @ tip_h, R_t, iters=200)
+        (q2, ok2) = self.kin.solve_ik(q, tip + np.array([0.0, 0.0, 0.08]) - R_t @ tip_h, R_t, iters=200)
         if not ok2 or not hasattr(self.kin, 'box_margin'):
             return -1.0 if not ok2 else 1.0
         qs = [q, q2]
         if turn is not None:
-            spot, g_h = turn
-            q3, ok3 = self.kin.solve_ik(q_ref(sim, self.ref), spot - R_t @ g_h, R_t, iters=200)
+            (spot, g_h) = turn
+            (q3, ok3) = self.kin.solve_ik(q_ref(sim, self.ref), spot - R_t @ g_h, R_t, iters=200)
             if not ok3:
                 return -1.0
             qs.append(q3)
@@ -1253,27 +1289,27 @@ class InsertBolt(_Skill):
     def _choose_tilt(self, sim, a_h, tip_h) -> None:
         turn = None
         if self.held_now(sim) and abs(float(sim.env.bolt_points(self.name)['axis'][2])) < 0.5:
-            ps, Rs, _a, _t, g_h = self._in_hand(sim)
+            (ps, Rs, _a, _t, g_h) = self._in_hand(sim)
             turn = (self._turn_spot(ps + Rs @ g_h), g_h)
-        best, best_m = (self.APPROACH_TILT, self._tilt_margin(sim, self.APPROACH_TILT, a_h, tip_h, turn))
+        (best, best_m) = (self.APPROACH_TILT, self._tilt_margin(sim, self.APPROACH_TILT, a_h, tip_h, turn))
         if best_m < self.SAFE_MARGIN:
             for t in self.TILT_CANDIDATES[1:]:
                 m = self._tilt_margin(sim, t, a_h, tip_h, turn)
                 if m > best_m + 0.005:
-                    best, best_m = (t, m)
-        self._mem['tilt'], self._mem['tilt_margin'] = (best, best_m)
+                    (best, best_m) = (t, m)
+        (self._mem['tilt'], self._mem['tilt_margin']) = (best, best_m)
 
     def _canonical_in_hand(self):
         return (np.array([-1.0, 0.0, 0.0]), np.array([self._grasp_x() - self.p.tip_x, 0.0, pad_depth(self.p.across_flats)]))
 
     def _target_R(self, sim, a_h):
         if 'tilt' not in self._mem:
-            _ps, _Rs, a_h0, tip_h, _g = self._in_hand(sim)
+            (_ps, _Rs, a_h0, tip_h, _g) = self._in_hand(sim)
             self._choose_tilt(sim, a_h0, tip_h)
         return self._upright_R(a_h, self._approach_dir(self._mem['tilt']))
 
     def _turn(self, sim):
-        ps, Rs, a_h, tip_h, g_h = self._in_hand(sim)
+        (ps, Rs, a_h, tip_h, g_h) = self._in_hand(sim)
         R_t = self._target_R(sim, a_h)
         if 'turn_at' not in self._mem:
             self._mem['turn_at'] = self._turn_spot(ps + Rs @ g_h)
@@ -1284,7 +1320,7 @@ class InsertBolt(_Skill):
         return np.array([float(np.clip(g_w[0], 0.4, 0.55)), float(np.clip(g_w[1], -0.3, 0.05)), max(float(g_w[2]), 0.24)])
 
     def _tip_target(self, sim, tip_z: float):
-        ps, Rs, a_h, tip_h, g_h = self._in_hand(sim)
+        (ps, Rs, a_h, tip_h, g_h) = self._in_hand(sim)
         R_t = self._target_R(sim, a_h)
         tip = np.array([self.seat.xy[0], self.seat.xy[1], tip_z])
         return (tip - R_t @ tip_h, R_t)
@@ -1295,13 +1331,13 @@ class InsertBolt(_Skill):
             return [Move(R + 'transit', self._transit, CLOSED, vmax=fast, tol_pos=0.01, tol_rot=0.08, max_steps=250), Move(R + 'turn', self._turn, CLOSED, vmax=0.15, wmax=1.2, tol_pos=0.01, tol_rot=0.05, max_steps=200)]
         if self.TURN_MODE == 'in_transit':
             return [Move(R + 'turn_carry', self._turn_carry, CLOSED, vmax=0.25, wmax=1.2, tol_pos=0.01, tol_rot=0.05, max_steps=300)]
-        v, w = (SIM_TURN_V, SIM_TURN_W) if SIM_FAST_TURN else (0.15, 1.5)
+        (v, w) = (SIM_TURN_V, SIM_TURN_W) if SIM_FAST_TURN else (0.15, 1.5)
         turn = Move(R + 'turn', self._turn, CLOSED, vmax=v, wmax=w, tol_pos=0.01, tol_rot=0.05, max_steps=200)
         turn.fast_turn = True
         return [turn]
 
     def _transit(self, sim):
-        ps, Rs, a_h, tip_h, g_h = self._in_hand(sim)
+        (ps, Rs, a_h, tip_h, g_h) = self._in_hand(sim)
         if 'transit_R' not in self._mem:
             self._mem['transit_R'] = Rs.copy()
         d = self._approach_dir(self._mem.get('tilt', self.APPROACH_TILT))
@@ -1321,7 +1357,7 @@ class InsertBolt(_Skill):
     def _drop(self, sim):
         pts = sim.env.bolt_points(self.name)
         if self.goal.on:
-            wpos, _wr = sim.part_pose(self.goal.on)
+            (wpos, _wr) = sim.part_pose(self.goal.on)
             rest = float(wpos[2]) + 0.5 * _part(sim, self.goal.on).thickness
         else:
             rest = self.seat.top_z - sim.env.head_sink(self.p, self.seat)
@@ -1332,7 +1368,7 @@ class InsertBolt(_Skill):
 
     def _backoff(self, sim):
         if 'backoff' not in self._mem:
-            p, R = _site(sim)
+            (p, R) = _site(sim)
             back = -R[:, 2]
             back[2] = 0.0
             back /= max(1e-06, np.linalg.norm(back))
@@ -1342,7 +1378,7 @@ class InsertBolt(_Skill):
 
     def _retreat(self, sim):
         if 'retreat' not in self._mem:
-            p, R = _site(sim)
+            (p, R) = _site(sim)
             self._mem['retreat'] = (np.array([p[0], p[1], p[2] + 0.12]), R)
         return self._mem['retreat']
 
@@ -1355,7 +1391,7 @@ class WasherOverHole(_Skill):
         self.inner = self.p.hole > 2 * math.hypot(PAD_HALF_W, self.CLOSED_OUTER_HALF) + 0.003
         if self.inner:
             self.g_hold = open_cmd(self.p.hole - 2 * 0.0075, margin=0.006)
-            self.g_free, self.g_carry = (CLOSED, self.g_hold)
+            (self.g_free, self.g_carry) = (CLOSED, self.g_hold)
         else:
             from .core import grip_cmd_for_gap
             from .pick import SQUEEZE, SQUEEZE_THIN
@@ -1363,8 +1399,19 @@ class WasherOverHole(_Skill):
             self.g_free = open_cmd(self.p.outer_diameter, margin=0.012)
             self.g_carry = self.g_hold = max(0.0, grip_cmd_for_gap(self.p.outer_diameter) - (SQUEEZE_THIN if thin else SQUEEZE))
             self.pinch_clear = -0.0005 if thin else float(np.clip(0.35 * self.p.thickness, 0.0008, 0.003))
-        fast, slow = (0.25, 0.06)
-        pick = [] if self.held_now(sim) else [MoveDirect(R + 'hover', self._hover, self.g_free, vmax=fast, tol_pos=0.006, tol_rot=0.04, max_steps=200), MoveDirect(R + 'descend', self._grasp, self.g_free, vmax=slow, tol_pos=0.0008 if not self.inner else 0.0015, tol_rot=0.02, settle=0.003, max_steps=120), Wait(R + 'steady', steps=1, grip=self.g_free), GripRamp(R + 'grip', self.g_hold, steps=8), Move(R + 'lift', self._lift, self.g_carry, vmax=0.12, tol_pos=0.01, tol_rot=0.08, max_steps=120), Check(R + 'lifted', self._lifted, on_fail=R + 'hover', grip=self.g_carry)]
+        (fast, slow) = (0.25, 0.06)
+
+        def over(s):
+            if 'over_hover' not in self._mem:
+                (p, Rn) = _site(s)
+                (t, Rt) = self._hover(s)
+                hi = self.seat.top_z + 0.24
+                near = any((self.seat.pose.distance(p[:2] + f * (t[:2] - p[:2])) < 0.06 for f in np.linspace(0, 1, 11)))
+                far = float(np.linalg.norm(t[:2] - p[:2])) > 0.04
+                self._mem['over_hover'] = (np.array([t[0], t[1], max(p[2], hi)]), Rt) if t[2] < hi and near and far else (p.copy(), Rn)
+            return self._mem['over_hover']
+        lead = [Move(R + 'over', over, self.g_free, vmax=fast, tol_pos=0.01, tol_rot=0.08, max_steps=200)] if SIM_WASHER_OVER else []
+        pick = [] if self.held_now(sim) else lead + [MoveDirect(R + 'hover', self._hover, self.g_free, vmax=fast, tol_pos=0.006, tol_rot=0.04, max_steps=200), MoveDirect(R + 'descend', self._grasp, self.g_free, vmax=slow, tol_pos=0.0008 if not self.inner else 0.0015, tol_rot=0.02, settle=0.003, max_steps=120), Wait(R + 'steady', steps=1, grip=self.g_free), GripRamp(R + 'grip', self.g_hold, steps=8), Move(R + 'lift', self._lift, self.g_carry, vmax=0.12, tol_pos=0.01, tol_rot=0.08, max_steps=120), Check(R + 'lifted', self._lifted, on_fail=R + 'hover', grip=self.g_carry)]
         carry = Move(R + 'carry', self._carry, self.g_carry, vmax=fast, tol_pos=0.004, tol_rot=0.03, max_steps=250)
         out = pick + [carry, Check(R + 'held', self._held, on_fail=R + 'hover', grip=self.g_carry), Move(R + 'preplace', self._preplace, self.g_carry, vmax=0.03, tol_pos=0.0006, tol_rot=0.02, max_steps=120), Move(P + 'drop', self._drop, self.g_carry, vmax=0.02, tol_pos=0.0006, tol_rot=0.02, max_steps=120)] + ([_SoftRelease(P + 'release', self._release_cmd, steps=5), _SoftRelease(P + 'settle', self._release_cmd, steps=WASHER_SOFT_WAIT), GripRamp(P + 'release_open', self.g_free, steps=3)] if SIM_WASHER_SOFT and (not self.inner) else [GripRamp(P + 'release', self.g_free, steps=5), Wait(P + 'settle', steps=2, grip=self.g_free)]) + [Recover(P + 'recover'), Move(P + 'retreat', self._retreat, self.g_free, vmax=0.12, tol_pos=0.01, tol_rot=0.1, max_steps=100)]
         for ph in out:
@@ -1373,7 +1420,7 @@ class WasherOverHole(_Skill):
 
     def _yaw(self, sim) -> float:
         if 'gyaw' not in self._mem:
-            pos, _R = sim.part_pose(self.name)
+            (pos, _R) = sim.part_pose(self.name)
             ref = _finger_yaw_now(self, sim)
             half = 0.5 * self.p.outer_diameter + 0.012 + 0.0075
             cands = [ref + math.radians(k * 15.0) for k in range(-6, 7)]
@@ -1387,29 +1434,29 @@ class WasherOverHole(_Skill):
         return bottom + self.pinch_clear + finger_depths(self.p.outer_diameter)[1]
 
     def _hover(self, sim):
-        pos, _R = sim.part_pose(self.name)
+        (pos, _R) = sim.part_pose(self.name)
         z = self._grasp_site_z(pos[2] - 0.5 * self.p.thickness) + 0.08
         return (np.array([pos[0], pos[1], z]), down_R(self._yaw(sim)))
 
     def _grasp(self, sim):
-        pos, _R = sim.part_pose(self.name)
+        (pos, _R) = sim.part_pose(self.name)
         return (np.array([pos[0], pos[1], self._grasp_site_z(pos[2] - 0.5 * self.p.thickness)]), down_R(self._yaw(sim)))
 
     def _lift(self, sim):
         if 'lift' not in self._mem:
-            p, _R = _site(sim)
+            (p, _R) = _site(sim)
             self._mem['lift'] = (np.array([p[0], p[1], max(p[2] + 0.1, 0.3)]), down_R(self._yaw(sim)))
         return self._mem['lift']
 
     def _near_pads(self, sim) -> bool:
-        m, d = (sim.model, sim.data)
+        (m, d) = (sim.model, sim.data)
         mid = 0.5 * (d.geom_xpos[m.geom('gripper/right_pad1').id] + d.geom_xpos[m.geom('gripper/left_pad1').id])
-        pos, _R = sim.part_pose(self.name)
+        (pos, _R) = sim.part_pose(self.name)
         return float(np.linalg.norm(pos - mid)) < 0.05
 
     def _lifted(self, sim) -> bool:
         self._mem.pop('lift', None)
-        pos, _R = sim.part_pose(self.name)
+        (pos, _R) = sim.part_pose(self.name)
         ok = pos[2] > 0.04 and self._near_pads(sim)
         if not ok:
             self._mem.pop('gyaw', None)
@@ -1422,7 +1469,7 @@ class WasherOverHole(_Skill):
         return ok
 
     def _place(self, sim, centre_z: float):
-        ps, Rs = _site(sim)
+        (ps, Rs) = _site(sim)
         yaw_now = math.atan2(Rs[1, 1], Rs[0, 1])
         if not self._near_pads(sim):
             return (ps, down_R(yaw_now))
@@ -1440,7 +1487,7 @@ class WasherOverHole(_Skill):
         return self._place(sim, self.seat.top_z + 0.5 * self.p.thickness + HOVER)
 
     def _drop(self, sim):
-        pw, _R = sim.part_pose(self.name)
+        (pw, _R) = sim.part_pose(self.name)
         if self.inner:
             return self._place(sim, self.seat.top_z + 0.5 * self.p.thickness + 0.0003)
         want = self.seat.top_z + 0.5 * self.p.thickness + 0.0015
@@ -1449,14 +1496,14 @@ class WasherOverHole(_Skill):
 
     def _retreat(self, sim):
         if 'retreat' not in self._mem:
-            p, R = _site(sim)
+            (p, R) = _site(sim)
             self._mem['retreat'] = (np.array([p[0], p[1], p[2] + 0.1]), R)
         return self._mem['retreat']
 
     def _release_cmd(self, sim) -> float:
         if 'soft' not in self._mem:
             from .core import grip_cmd_for_gap
-            pos, Rw = sim.part_pose(self.name)
+            (pos, Rw) = sim.part_pose(self.name)
             tilt = math.acos(min(1.0, abs(float(Rw[2, 2]))))
             drop = float(pos[2]) - 0.5 * self.p.thickness - self.seat.top_z
             ok = tilt <= WASHER_SOFT_MAX_TILT and drop <= WASHER_SOFT_MAX_DROP
@@ -1478,8 +1525,8 @@ def skill_for(sim, goal=None, *, park: bool=True, handles_slips: bool | None=Non
 
 def level_pinch(sim, part: str, R_des: np.ndarray, p_hand=None, R_hand=None) -> tuple[np.ndarray, np.ndarray]:
     if p_hand is None or R_hand is None:
-        p_hand, R_hand = _site(sim)
-    pos, R = sim.part_pose(part)
+        (p_hand, R_hand) = _site(sim)
+    (pos, R) = sim.part_pose(part)
     M = R_des @ np.asarray(R_hand).T
     n = M @ R[:, 2]
     R_level = _rmin(n, np.array([0.0, 0.0, 1.0 if n[2] >= 0 else -1.0])) @ R_des
@@ -1487,13 +1534,13 @@ def level_pinch(sim, part: str, R_des: np.ndarray, p_hand=None, R_hand=None) -> 
     return (R_level, offset)
 
 def level_pinch_target(sim, part: str, R_des: np.ndarray, centre_target) -> tuple[np.ndarray, np.ndarray]:
-    R_level, offset = level_pinch(sim, part, R_des)
+    (R_level, offset) = level_pinch(sim, part, R_des)
     return (np.asarray(centre_target, float) - offset, R_level)
 
 def is_held(sim, part: str) -> bool:
     if part not in sim.env._contact_parts():
         return False
-    m, d = (sim.model, sim.data)
+    (m, d) = (sim.model, sim.data)
     mid = 0.5 * (d.geom_xpos[m.geom('gripper/right_pad1').id] + d.geom_xpos[m.geom('gripper/left_pad1').id])
     if _dist_to_part(sim, part, mid) > 0.06:
         return False
@@ -1505,18 +1552,18 @@ def is_seated(sim, goal) -> bool:
 def pre_place_ok(sim, goal, tol_pos: float=0.004, tol_tilt_deg: float=3.0) -> bool:
     if not is_held(sim, goal.part):
         return False
-    seat, p = (sim.env.seats[goal.seat], _part(sim, goal.part))
-    pos, R = sim.part_pose(goal.part)
+    (seat, p) = (sim.env.seats[goal.seat], _part(sim, goal.part))
+    (pos, R) = sim.part_pose(goal.part)
     cos_tol = math.cos(math.radians(tol_tilt_deg))
     if p.shape == 'bolt':
         pts = sim.env.bolt_points(goal.part)
         if float(pts['axis'][2]) < cos_tol:
             return False
-        ref, lowest = (pts['tip'], float(pts['tip'][2]))
+        (ref, lowest) = (pts['tip'], float(pts['tip'][2]))
     else:
         if abs(float(R[2, 2])) < cos_tol:
             return False
-        ref, lowest = (pos, float(pos[2]) - 0.5 * p.thickness)
+        (ref, lowest) = (pos, float(pos[2]) - 0.5 * p.thickness)
         if p.shape == 'nut':
             from rc_engine.tasks.fixture import hex_fit_yaw
             err = (math.atan2(R[1, 0], R[0, 0]) - seat.flat_normal_yaw) % (math.pi / 3)
@@ -1530,7 +1577,7 @@ def start_label(sim) -> str:
     out = []
     for g in sim.goals:
         p = _part(sim, g.part)
-        pos, R = sim.part_pose(g.part)
+        (pos, R) = sim.part_pose(g.part)
         if p.shape == 'bolt':
             z = R[2, 0]
             lab = 'lying' if abs(z) < 0.3 else 'standing' if z < -0.95 else 'leaning' if z < 0 else 'head_up'

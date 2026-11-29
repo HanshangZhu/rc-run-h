@@ -45,11 +45,11 @@ FIX_HALF = (0.125, 0.115)
 FIX_NOMINAL = (0.594, 0.009, math.radians(-90.0))
 
 def box_corners(box) -> np.ndarray:
-    (x0, x1), (y0, y1), (z0, z1) = box
+    ((x0, x1), (y0, y1), (z0, z1)) = box
     return np.array([[x, y, z] for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)])
 FIX_BOXES = (box_corners(FIX_BLOCK), box_corners(FIX_TRAY))
 
 def fixture_points(x: float, y: float, yaw: float) -> list[np.ndarray]:
-    c, s = (math.cos(yaw), math.sin(yaw))
+    (c, s) = (math.cos(yaw), math.sin(yaw))
     rot = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
     return [b @ rot.T + np.array([x, y, 0.0]) for b in FIX_BOXES]

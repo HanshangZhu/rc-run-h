@@ -8,7 +8,7 @@ try:
 except ImportError:
     from kit_tables import PARTS, SEATS
     from spec import GoalSpec, PartEstimate, PartRef, SceneEstimate, TaskSpec
-W, H = (640, 360)
+(W, H) = (640, 360)
 MM = 0.001
 BLOCK_TOP = 0.115
 TRAY_FLOOR = 0.004
@@ -17,9 +17,9 @@ SIDE_NOMINAL = {'left': ((1.0258, 0.3027, 0.1913), (0.3453228387255268, 0.307744
 DIFF_THR = 28
 
 def quat_to_mat(q) -> np.ndarray:
-    w, x, y, z = (float(v) for v in q)
+    (w, x, y, z) = (float(v) for v in q)
     n = math.sqrt(w * w + x * x + y * y + z * z)
-    w, x, y, z = (w / n, x / n, y / n, z / n)
+    (w, x, y, z) = (w / n, x / n, y / n, z / n)
     return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 class PinholeCamera:
@@ -29,7 +29,7 @@ class PinholeCamera:
         self.t = np.asarray(pos, float)
         f = 0.5 * h / math.tan(math.radians(fovy) / 2)
         self.K = np.array([[f, 0, 0.5 * w - 0.5], [0, f, 0.5 * h - 0.5], [0, 0, 1.0]])
-        self.w, self.h = (w, h)
+        (self.w, self.h) = (w, h)
 
     def rays(self, uv):
         uv = np.asarray(uv, float).reshape(-1, 2)
@@ -44,7 +44,7 @@ class PinholeCamera:
 
 def default_cameras(scene: SceneEstimate | None=None) -> dict:
     cams = {'wrist': PinholeCamera(*WRIST_AT_HOME)}
-    for name, (pos, quat, fovy) in SIDE_NOMINAL.items():
+    for (name, (pos, quat, fovy)) in SIDE_NOMINAL.items():
         ref = (scene.cameras or {}).get(name) if scene is not None else None
         if ref is not None and hasattr(ref, 'project'):
             cams[name] = ref
@@ -83,7 +83,7 @@ def part_points(pid: str, pos, quat) -> np.ndarray:
     return _cyl(pos, R[:, 2], p['od'] * MM / 2, max(p['t'], 3.0) * MM / 2, n_ang=28)
 
 def _fix_to_world(fx, fy, yaw, lx, ly):
-    c, s = (math.cos(yaw), math.sin(yaw))
+    (c, s) = (math.cos(yaw), math.sin(yaw))
     return (fx + c * lx - s * ly, fy + s * lx + c * ly)
 
 def stand_band(bolt: str) -> tuple[float, float]:
@@ -94,24 +94,24 @@ def stand_band(bolt: str) -> tuple[float, float]:
 
 def tray_band(fixture_xy, fixture_yaw: float, z0: float, z1: float) -> np.ndarray:
     s = SEATS['tray']
-    cx, cy = s['xy']
-    hx, hy = s['half']
+    (cx, cy) = s['xy']
+    (hx, hy) = s['half']
     lx = np.linspace(cx - hx + 6, cx + hx - 6, 12) * MM
     ly = np.linspace(cy - hy + 6, cy + hy - 6, 24) * MM
     return np.array([(*_fix_to_world(float(fixture_xy[0]), float(fixture_xy[1]), fixture_yaw, a, b), z) for a in lx for b in ly for z in np.linspace(z0, z1, 5)])
 
 def seat_points(sid: str, fixture_xy, fixture_yaw: float) -> np.ndarray:
     s = SEATS[sid]
-    fx, fy = (float(fixture_xy[0]), float(fixture_xy[1]))
+    (fx, fy) = (float(fixture_xy[0]), float(fixture_xy[1]))
     if sid == 'tray':
-        cx, cy = s['xy']
-        hx, hy = s['half']
+        (cx, cy) = s['xy']
+        (hx, hy) = s['half']
         lx = np.linspace(cx - hx + 6, cx + hx - 6, 12) * MM
         ly = np.linspace(cy - hy + 6, cy + hy - 6, 24) * MM
         zs = np.linspace(TRAY_FLOOR, 0.03, 4)
         pts = [(*_fix_to_world(fx, fy, fixture_yaw, a, b), z) for a in lx for b in ly for z in zs]
         return np.array(pts)
-    x, y = _fix_to_world(fx, fy, fixture_yaw, s['xy'][0] * MM, s['xy'][1] * MM)
+    (x, y) = _fix_to_world(fx, fy, fixture_yaw, s['xy'][0] * MM, s['xy'][1] * MM)
     if s['kind'] == 'hole':
         r = (0.5 * s['size'] + 0.5 * s['chamfer']) * MM
         return _cyl(np.array([x, y, BLOCK_TOP + 0.007]), (0, 0, 1), r, 0.007)
@@ -119,7 +119,7 @@ def seat_points(sid: str, fixture_xy, fixture_yaw: float) -> np.ndarray:
     return _cyl(np.array([x, y, BLOCK_TOP + 0.004]), (0, 0, 1), r, 0.006)
 
 def region(cam, pts: np.ndarray, dilate: int=3, min_px: int=25) -> np.ndarray | None:
-    uv, z = cam.project(pts)
+    (uv, z) = cam.project(pts)
     ok = z > 0.02
     uv = np.round(uv[ok]).astype(int)
     inb = (uv[:, 0] >= 0) & (uv[:, 0] < cam.w) & (uv[:, 1] >= 0) & (uv[:, 1] < cam.h)
@@ -135,9 +135,9 @@ def region(cam, pts: np.ndarray, dilate: int=3, min_px: int=25) -> np.ndarray | 
 def _dilate(m: np.ndarray, r: int) -> np.ndarray:
     if r <= 0 or not m.any():
         return m.copy()
-    rows, cols = (np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0)))
-    y0, y1 = (max(0, rows[0] - r), min(m.shape[0], rows[-1] + r + 1))
-    x0, x1 = (max(0, cols[0] - r), min(m.shape[1], cols[-1] + r + 1))
+    (rows, cols) = (np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0)))
+    (y0, y1) = (max(0, rows[0] - r), min(m.shape[0], rows[-1] + r + 1))
+    (x0, x1) = (max(0, cols[0] - r), min(m.shape[1], cols[-1] + r + 1))
     c = m[y0:y1, x0:x1]
     pad = np.zeros((c.shape[0] + 2 * r, c.shape[1] + 2 * r), bool)
     pad[r:r + c.shape[0], r:r + c.shape[1]] = c
@@ -153,8 +153,8 @@ def _dilate(m: np.ndarray, r: int) -> np.ndarray:
 def _erode(m: np.ndarray, r: int) -> np.ndarray:
     if r <= 0 or not m.any():
         return m.copy()
-    rows, cols = (np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0)))
-    y0, y1, x0, x1 = (rows[0], rows[-1] + 1, cols[0], cols[-1] + 1)
+    (rows, cols) = (np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0)))
+    (y0, y1, x0, x1) = (rows[0], rows[-1] + 1, cols[0], cols[-1] + 1)
     c = m[y0:y1, x0:x1]
     pad = np.zeros((c.shape[0] + 2 * r, c.shape[1] + 2 * r), bool)
     pad[r:r + c.shape[0], r:r + c.shape[1]] = c
@@ -169,9 +169,9 @@ def _erode(m: np.ndarray, r: int) -> np.ndarray:
 
 def _shift(m: np.ndarray, dy: int, dx: int) -> np.ndarray:
     out = np.zeros_like(m)
-    h, w = m.shape
-    ys, yd = (slice(0, h - dy), slice(dy, h)) if dy >= 0 else (slice(-dy, h), slice(0, h + dy))
-    xs, xd = (slice(0, w - dx), slice(dx, w)) if dx >= 0 else (slice(-dx, w), slice(0, w + dx))
+    (h, w) = m.shape
+    (ys, yd) = (slice(0, h - dy), slice(dy, h)) if dy >= 0 else (slice(-dy, h), slice(0, h + dy))
+    (xs, xd) = (slice(0, w - dx), slice(dx, w)) if dx >= 0 else (slice(-dx, w), slice(0, w + dx))
     out[yd, xd] = m[ys, xs]
     return out
 
@@ -182,36 +182,36 @@ def align(cm: np.ndarray, union: np.ndarray, max_shift: int=16) -> tuple[int, in
     def gain(dy, dx):
         return int((_shift(cm, -dy, -dx) & union).sum())
     base = gain(0, 0)
-    best, bv = ((0, 0), base)
+    (best, bv) = ((0, 0), base)
     for dy in range(-max_shift, max_shift + 1, 4):
         for dx in range(-max_shift, max_shift + 1, 4):
             v = gain(dy, dx)
             if v > bv:
-                best, bv = ((dy, dx), v)
-    cy, cx = best
+                (best, bv) = ((dy, dx), v)
+    (cy, cx) = best
     for dy in range(cy - 3, cy + 4):
         for dx in range(cx - 3, cx + 4):
             v = gain(dy, dx)
             if v > bv:
-                best, bv = ((dy, dx), v)
+                (best, bv) = ((dy, dx), v)
     return best if bv > 1.15 * base + 30 else (0, 0)
 
 def _components(m: np.ndarray, min_px: int) -> list[np.ndarray]:
     try:
         from scipy import ndimage
-        lab, n = ndimage.label(m, structure=np.ones((3, 3)))
+        (lab, n) = ndimage.label(m, structure=np.ones((3, 3)))
         return [np.argwhere(lab == k) for k in range(1, n + 1) if (lab == k).sum() >= min_px]
     except ImportError:
         pass
     seen = np.zeros_like(m)
     out = []
-    for y, x in np.argwhere(m):
+    for (y, x) in np.argwhere(m):
         if seen[y, x]:
             continue
-        stack, comp = ([(y, x)], [])
+        (stack, comp) = ([(y, x)], [])
         seen[y, x] = True
         while stack:
-            cy, cx = stack.pop()
+            (cy, cx) = stack.pop()
             comp.append((cy, cx))
             for ny in (cy - 1, cy, cy + 1):
                 for nx in (cx - 1, cx, cx + 1):
@@ -233,7 +233,7 @@ def _table_blobs(cam, loose: np.ndarray, min_px: int=40) -> list:
         pts = cam.t[:2] + s[:, None] * d[ok, :2]
         xy = pts.mean(0)
         cov = np.cov((pts - xy).T)
-        w, v = np.linalg.eigh(cov)
+        (w, v) = np.linalg.eigh(cov)
         major = v[:, 1]
         a = (pts - xy) @ major
         b = (pts - xy) @ v[:, 0]
@@ -266,12 +266,12 @@ def _median(xs: list[float]) -> float:
 def observe(scene: SceneEstimate, views: dict, goal_views: dict, cameras: dict | None=None, thr: int=DIFF_THR) -> Evidence:
     cams = cameras or default_cameras(scene)
     names = [c for c in ('wrist', 'left', 'right') if c in views and c in goal_views and (c in cams)]
-    fxy, fyaw = (scene.fixture_xy, float(scene.fixture_yaw))
+    (fxy, fyaw) = (scene.fixture_xy, float(scene.fixture_yaw))
     shifts = {}
     blobs: list = []
     moved_v = [[] for _ in scene.parts]
     filled_v = {s: [] for s in SEATS if s != 'tray'}
-    tray_v, tray_part = ([], {i: [] for i in range(len(scene.parts))})
+    (tray_v, tray_part) = ([], {i: [] for i in range(len(scene.parts))})
     high_v: dict[int, list[float]] = {}
     unexpl = []
     tray_c = np.array([*_fix_to_world(fxy[0], fxy[1], fyaw, SEATS['tray']['xy'][0] * MM, SEATS['tray']['xy'][1] * MM)])
@@ -287,14 +287,14 @@ def observe(scene: SceneEstimate, views: dict, goal_views: dict, cameras: dict |
         for r in [*part_reg, *seat_reg.values(), tray_reg, tall]:
             if r is not None:
                 union |= r
-        dy, dx = (0, 0) if c == 'wrist' and cameras is None else align(cm, union)
+        (dy, dx) = (0, 0) if c == 'wrist' and cameras is None else align(cm, union)
         shifts[c] = (dy, dx)
         if dy or dx:
             cm = _shift(cm, -dy, -dx)
         covered = np.zeros_like(cm)
         others = np.zeros_like(cm)
         filled_mouths = np.zeros_like(cm)
-        for i, p in enumerate(scene.parts):
+        for (i, p) in enumerate(scene.parts):
             pts = part_pts[i]
             r = part_reg[i]
             if r is None:
@@ -318,7 +318,7 @@ def observe(scene: SceneEstimate, views: dict, goal_views: dict, cameras: dict |
             filled_v[s].append(f)
             if f > 0.3:
                 filled_mouths |= _dilate(r, 6)
-                x, y = _fix_to_world(fxy[0], fxy[1], fyaw, SEATS[s]['xy'][0] * MM, SEATS[s]['xy'][1] * MM)
+                (x, y) = _fix_to_world(fxy[0], fxy[1], fyaw, SEATS[s]['xy'][0] * MM, SEATS[s]['xy'][1] * MM)
                 spill = region(cam, _cyl(np.array([x, y, BLOCK_TOP + 0.01]), (0, 0, 1), 0.034, 0.012), dilate=3)
                 if spill is not None:
                     others |= spill
@@ -332,10 +332,10 @@ def observe(scene: SceneEstimate, views: dict, goal_views: dict, cameras: dict |
             for r in part_reg:
                 if r is not None:
                     parts_only |= r
-            for i, p in enumerate(scene.parts):
+            for (i, p) in enumerate(scene.parts):
                 if PARTS[p.part]['kind'] != 'bolt':
                     continue
-                z0, z1 = stand_band(p.part)
+                (z0, z1) = stand_band(p.part)
                 hi = region(cam, tray_band(fxy, fyaw, z0, z1), dilate=1)
                 lo = region(cam, tray_band(fxy, fyaw, 0.0, z0 - 0.004), dilate=3)
                 if hi is not None:
@@ -346,7 +346,7 @@ def observe(scene: SceneEstimate, views: dict, goal_views: dict, cameras: dict |
         unexpl.append(float(loose.sum() / n) if n > 50 else 0.0)
         if hasattr(cam, 'rays'):
             blobs += [(*b, c) for b in _table_blobs(cam, loose)]
-    return Evidence(moved=[_median(v) for v in moved_v], filled={s: _median(v) for s, v in filled_v.items()}, tray_px=_median(tray_v) if tray_v else float('nan'), tray_part_px={i: _median(v) for i, v in tray_part.items()}, unexplained=_median(unexpl) if unexpl else 0.0, views=names, shifts=shifts, tray_high_px={i: max(v) for i, v in high_v.items()}, blobs=blobs)
+    return Evidence(moved=[_median(v) for v in moved_v], filled={s: _median(v) for (s, v) in filled_v.items()}, tray_px=_median(tray_v) if tray_v else float('nan'), tray_part_px={i: _median(v) for (i, v) in tray_part.items()}, unexplained=_median(unexpl) if unexpl else 0.0, views=names, shifts=shifts, tray_high_px={i: max(v) for (i, v) in high_v.items()}, blobs=blobs)
 
 @dataclass
 class Check:
@@ -362,13 +362,13 @@ def _instance(spec: TaskSpec, scene: SceneEstimate, pid: str) -> int:
                 return r.instance
             pid = r.part
             break
-    hits = [i for i, p in enumerate(scene.parts) if p.part == pid]
+    hits = [i for (i, p) in enumerate(scene.parts) if p.part == pid]
     return hits[0] if hits else -1
 
 def score(spec: TaskSpec, scene: SceneEstimate, ev: Evidence) -> Check:
     terms: dict[str, float] = {}
     bad: list[str] = []
-    goal_inst, base_inst = (set(), set())
+    (goal_inst, base_inst) = (set(), set())
     seats_used: dict[str, int] = {}
     tray_parts = []
     for g in spec.goals:
@@ -383,7 +383,7 @@ def score(spec: TaskSpec, scene: SceneEstimate, ev: Evidence) -> Check:
             b = _instance(spec, scene, g.on)
             if b >= 0:
                 base_inst.add(b)
-    for i, p in enumerate(scene.parts):
+    for (i, p) in enumerate(scene.parts):
         m = ev.moved[i]
         if math.isnan(m):
             continue
@@ -393,7 +393,7 @@ def score(spec: TaskSpec, scene: SceneEstimate, ev: Evidence) -> Check:
             terms[f'moves {p.part}#{i}'] = m
         else:
             terms[f'stays {p.part}#{i}'] = 1.0 - m
-    for s, f in ev.filled.items():
+    for (s, f) in ev.filled.items():
         if math.isnan(f):
             continue
         terms[f'fills {s}' if s in seats_used else f'empty {s}'] = f if s in seats_used else 1.0 - f
@@ -421,13 +421,13 @@ def score(spec: TaskSpec, scene: SceneEstimate, ev: Evidence) -> Check:
                 terms[f'stands {g.part}'] = hp / 15.0
         else:
             terms[f'lies {g.part}'] = 1.0 - min(1.0, hp / 15.0)
-    for s_, n in seats_used.items():
+    for (s_, n) in seats_used.items():
         if n > 1:
             on_stack = [g for g in spec.goals if g.seat == s_]
             ok = n == 2 and any((g.on and PARTS.get(g.part, {}).get('kind') == 'bolt' for g in on_stack))
             if not ok:
                 terms[f'one part in {s_}'] = 0.0
-    for k, v in terms.items():
+    for (k, v) in terms.items():
         if v < 0.5:
             bad.append(f'{k}: {v:.2f}')
     vals = list(terms.values()) or [0.0]
@@ -441,9 +441,9 @@ def verify(spec: TaskSpec, scene: SceneEstimate, views: dict, goal_views: dict, 
 
 def rank(specs: list[TaskSpec], scene: SceneEstimate, views: dict, goal_views: dict, cameras: dict | None=None) -> list[tuple[Check, TaskSpec]]:
     ev = observe(scene, views, goal_views, cameras)
-    scored = [(score(s, scene, ev), k, s) for k, s in enumerate(specs)]
+    scored = [(score(s, scene, ev), k, s) for (k, s) in enumerate(specs)]
     scored.sort(key=lambda x: (-x[0].score, x[1]))
-    return [(c, s) for c, _, s in scored]
+    return [(c, s) for (c, _, s) in scored]
 
 def _fits(pid: str, seat: str) -> bool:
     if seat == 'tray':
@@ -479,9 +479,9 @@ def _with_goal(spec: TaskSpec, k: int, scene: SceneEstimate, part_inst: int | No
 def candidates(spec: TaskSpec, scene: SceneEstimate) -> list[tuple[str, TaskSpec]]:
     out = []
     used = {_instance(spec, scene, g.part) for g in spec.goals}
-    for k, g in enumerate(spec.goals):
+    for (k, g) in enumerate(spec.goals):
         kind = PARTS[g.part]['kind'] if g.part in PARTS else ''
-        for i, p in enumerate(scene.parts):
+        for (i, p) in enumerate(scene.parts):
             if i in used or PARTS[p.part]['kind'] != kind:
                 continue
             swapped = _with_goal(spec, k, scene, part_inst=i)
@@ -532,7 +532,7 @@ def _relabel(spec: TaskSpec, k: int, scene: SceneEstimate, new_part: str, seat: 
     g = new.goals[k]
     old = g.part
     inst = _instance(spec, scene, old)
-    g.part, g.seat = (new_part, seat)
+    (g.part, g.seat) = (new_part, seat)
     new.parts = [r for r in new.parts if r.id != old] + [PartRef(id=new_part, part=new_part, instance=inst)]
     for o in new.goals:
         if o.on == old:
@@ -544,7 +544,7 @@ def _structural(spec: TaskSpec, scene: SceneEstimate) -> list[tuple[str, TaskSpe
     from copy import deepcopy
     out = []
     used = {_instance(spec, scene, g.part) for g in spec.goals} | {_instance(spec, scene, g.on) for g in spec.goals if g.on}
-    for i, p in enumerate(scene.parts):
+    for (i, p) in enumerate(scene.parts):
         if i in used or p.part not in PARTS:
             continue
         for s in SEATS:
@@ -557,7 +557,7 @@ def _structural(spec: TaskSpec, scene: SceneEstimate) -> list[tuple[str, TaskSpe
             alt.decoys = [d for d in alt.decoys if d != p.part]
             out.append((f'add goal: {p.part}#{i} -> {s}', alt))
     if len(spec.goals) > 1:
-        for k, g in enumerate(spec.goals):
+        for (k, g) in enumerate(spec.goals):
             alt = deepcopy(spec)
             alt.goals.pop(k)
             out.append((f'drop goal {k}: {g.part} -> {g.seat or g.on}', alt))
@@ -566,10 +566,10 @@ def _structural(spec: TaskSpec, scene: SceneEstimate) -> list[tuple[str, TaskSpe
 def repair(spec: TaskSpec, scene: SceneEstimate, ev: Evidence, margin: float=0.08, structural: bool=True):
     base = score(spec, scene, ev)
     best = None
-    edits = [(d, a, margin) for d, a in candidates(spec, scene)]
+    edits = [(d, a, margin) for (d, a) in candidates(spec, scene)]
     if structural:
-        edits += [(d, a, 2 * margin) for d, a in _structural(spec, scene)]
-    for desc, alt, need in edits:
+        edits += [(d, a, 2 * margin) for (d, a) in _structural(spec, scene)]
+    for (desc, alt, need) in edits:
         c = score(alt, scene, ev)
         if c.score > base.score + need and (best is None or c.score > best[2].score):
             best = (desc, alt, c, base)
@@ -595,7 +595,7 @@ def missing_parts(spec: TaskSpec, scene: SceneEstimate, ev: Evidence, chk: Check
             b = max(big, key=lambda b: b[1])
             blobs.append((b[0], b[1], b[2], None, 'side'))
     used_seats = {g.seat for g in spec.goals}
-    for k, g in enumerate(spec.goals):
+    for (k, g) in enumerate(spec.goals):
         if not blobs:
             break
         i = _instance(spec, scene, g.part)
@@ -605,12 +605,12 @@ def missing_parts(spec: TaskSpec, scene: SceneEstimate, ev: Evidence, chk: Check
         seat = g.seat
         kind = PARTS[pid]['kind'] if pid in PARTS else ''
         if seat in SEATS and seat != 'tray':
-            filled = [s for s, f in ev.filled.items() if not math.isnan(f) and f > 0.5 and (s not in used_seats - {seat}) and SEATS[s].get('part') and (PARTS[SEATS[s]['part']]['kind'] == kind)]
+            filled = [s for (s, f) in ev.filled.items() if not math.isnan(f) and f > 0.5 and (s not in used_seats - {seat}) and SEATS[s].get('part') and (PARTS[SEATS[s]['part']]['kind'] == kind)]
             if filled and seat not in filled:
                 seat = max(filled, key=lambda s: ev.filled[s])
                 pid = SEATS[seat]['part']
         blob = blobs.pop(0)
-        xy, yaw, ext = (blob[0], blob[2] if blob[4] == 'wrist' else 0.0, blob[3])
+        (xy, yaw, ext) = (blob[0], blob[2] if blob[4] == 'wrist' else 0.0, blob[3])
         if (seat == 'tray' or seat not in SEATS or (not SEATS[seat].get('part'))) and ext is not None:
             pid = _kit_from_footprint(kind, ext, pid)
         quat = np.array([math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)])
@@ -639,13 +639,13 @@ def patch_scene(spec: TaskSpec, scene: SceneEstimate, ev: Evidence, chk: Check):
     miss = missing_parts(spec, scene, ev, chk)
     if not miss:
         return None
-    sc, sp = (deepcopy(scene), deepcopy(spec))
-    for k, est, seat in miss:
+    (sc, sp) = (deepcopy(scene), deepcopy(spec))
+    for (k, est, seat) in miss:
         g = sp.goals[k]
         old = g.part
         sc.parts.append(est)
         inst = len(sc.parts) - 1
-        g.part, g.seat = (est.part, seat)
+        (g.part, g.seat) = (est.part, seat)
         sp.parts = [r for r in sp.parts if r.id != old and r.id != est.part] + [PartRef(id=est.part, part=est.part, instance=inst)]
         for o in sp.goals:
             if o.on == old:
@@ -656,7 +656,7 @@ def patch_scene(spec: TaskSpec, scene: SceneEstimate, ev: Evidence, chk: Check):
 
 def check_and_fix(spec: TaskSpec, scene: SceneEstimate, views: dict, goal_views: dict, cameras: dict | None=None, accept: float=0.88, margin: float=0.08):
     ev = observe(scene, views, goal_views, cameras)
-    spec2, chk = _fix(spec, scene, ev, accept, margin)
+    (spec2, chk) = _fix(spec, scene, ev, accept, margin)
     miss = missing_parts(spec2, scene, ev, chk)
     if miss:
         spec2.confidence = round(min(spec2.confidence, 0.5), 3)
@@ -665,13 +665,13 @@ def check_and_fix(spec: TaskSpec, scene: SceneEstimate, views: dict, goal_views:
 
 def resolve(spec: TaskSpec, scene: SceneEstimate, views: dict, goal_views: dict, cameras: dict | None=None, accept: float=0.88, margin: float=0.08):
     ev = observe(scene, views, goal_views, cameras)
-    spec2, chk = _fix(spec, scene, ev, accept, margin)
+    (spec2, chk) = _fix(spec, scene, ev, accept, margin)
     unseen = any((_instance(spec2, scene, g.part) < 0 for g in spec2.goals))
     patched = patch_scene(spec2, scene, ev, chk)
     if patched is not None:
-        sp, sc = patched
+        (sp, sc) = patched
         ev2 = observe(sc, views, goal_views, cameras)
-        sp2, chk2 = _fix(sp, sc, ev2, accept, margin)
+        (sp2, chk2) = _fix(sp, sc, ev2, accept, margin)
         if unseen or chk2.score >= chk.score:
             sp2.confidence = round(min(sp2.confidence, 0.5), 3)
             return (sp2, sc, chk2, ev2)
@@ -683,7 +683,7 @@ def _fix(spec: TaskSpec, scene: SceneEstimate, ev: Evidence, accept: float, marg
     out = deepcopy(spec)
     alt = repair(spec, scene, ev, margin)
     if alt is not None:
-        desc, new, c_new, _ = alt
+        (desc, new, c_new, _) = alt
         new = deepcopy(new)
         new.confidence = round(min(spec.confidence if spec.confidence < 1 else 1.0, c_new.score), 3)
         new.notes = '; '.join((x for x in (spec.notes, f'goal views: {desc} (score {chk.score:.2f} -> {c_new.score:.2f})') if x))
@@ -714,7 +714,7 @@ def _destinations(i: int, scene: SceneEstimate, ev: Evidence, moved: list[int]) 
     if k == 'bolt':
         out.append(('stand', 'tray', pid))
     if k == 'washer':
-        for b, p in enumerate(scene.parts):
+        for (b, p) in enumerate(scene.parts):
             if b != i and PARTS[p.part]['kind'] == 'bolt' and (p.start == 'standing') and _washer_fits_bolt(pid, p.part):
                 out.append(('on', b, pid))
     if ev.moved[i] < 0.6:
@@ -724,18 +724,18 @@ def _destinations(i: int, scene: SceneEstimate, ev: Evidence, moved: list[int]) 
 def _build(scene: SceneEstimate, assign: dict) -> TaskSpec | None:
     ids: dict[int, str] = {}
     taken: set = set()
-    for i, (kind, tgt, pid) in assign.items():
+    for (i, (kind, tgt, pid)) in assign.items():
         if kind == 'stay':
             continue
         uid = pid if pid not in taken else f'{pid}_{i}'
         taken.add(uid)
         ids[i] = uid
     by_seat: dict[str, list[int]] = {}
-    for i, (kind, tgt, pid) in assign.items():
+    for (i, (kind, tgt, pid)) in assign.items():
         if kind in ('seat', 'stand') and tgt != 'tray':
             by_seat.setdefault(tgt, []).append(i)
     on_bolt: dict[int, int] = {}
-    for s, insts in by_seat.items():
+    for (s, insts) in by_seat.items():
         if len(insts) == 1:
             continue
         if len(insts) > 2 or SEATS[s]['kind'] != 'hole':
@@ -744,8 +744,8 @@ def _build(scene: SceneEstimate, assign: dict) -> TaskSpec | None:
         if set(kinds) != {'bolt', 'washer'}:
             return None
         on_bolt[kinds['bolt']] = kinds['washer']
-    parts, goals, first, later = ([], [], [], [])
-    for i, (kind, tgt, pid) in assign.items():
+    (parts, goals, first, later) = ([], [], [], [])
+    for (i, (kind, tgt, pid)) in assign.items():
         if kind == 'stay':
             continue
         parts.append(PartRef(id=ids[i], part=pid, instance=i))
@@ -768,7 +768,7 @@ def _build(scene: SceneEstimate, assign: dict) -> TaskSpec | None:
 def infer_spec(scene: SceneEstimate, images: dict, goal_images: dict, cameras: dict | None=None, ev: Evidence | None=None, moved_thr: float=0.2, max_combos: int=4000) -> TaskSpec | None:
     import itertools
     ev = ev or observe(scene, images, goal_images, cameras)
-    moved = [i for i, m in enumerate(ev.moved) if not math.isnan(m) and m >= moved_thr and (scene.parts[i].part in PARTS)]
+    moved = [i for (i, m) in enumerate(ev.moved) if not math.isnan(m) and m >= moved_thr and (scene.parts[i].part in PARTS)]
     if not moved:
         return None
     opts = [_destinations(i, scene, ev, moved) for i in moved]
@@ -783,7 +783,7 @@ def infer_spec(scene: SceneEstimate, images: dict, goal_images: dict, cameras: d
         if spec is None:
             continue
         c = score(spec, scene, ev)
-        relabels = sum((1 for i, d in zip(moved, combo) if d[2] != scene.parts[i].part))
+        relabels = sum((1 for (i, d) in zip(moved, combo) if d[2] != scene.parts[i].part))
         scored.append((c.score - 0.02 * relabels, c.worst, spec, c))
     if not scored:
         return None

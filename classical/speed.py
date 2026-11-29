@@ -14,12 +14,12 @@ def apply(vscale: float=1.3, gain: float=0.5, flange: float=0.48, settle: float=
         fast = not any((w in name for w in SLOW_WORDS))
         if not fast:
             return orig(self, ex, sim)
-        v0, g0, s0, t0 = (self.vmax, self.gain, self.settle, self.tol_pos)
-        self.vmax, self.gain, self.settle, self.tol_pos = (v0 * vscale, max(g0, gain), max(s0, settle), t0 * tol_scale)
+        (v0, g0, s0, t0) = (self.vmax, self.gain, self.settle, self.tol_pos)
+        (self.vmax, self.gain, self.settle, self.tol_pos) = (v0 * vscale, max(g0, gain), max(s0, settle), t0 * tol_scale)
         try:
             return orig(self, ex, sim)
         finally:
-            self.vmax, self.gain, self.settle, self.tol_pos = (v0, g0, s0, t0)
+            (self.vmax, self.gain, self.settle, self.tol_pos) = (v0, g0, s0, t0)
     core.MoveTo.step = step
     _APPLIED.update(vscale=vscale, gain=gain, flange=flange, settle=settle, tol_scale=tol_scale)
 _DESC = {}

@@ -22,15 +22,15 @@ def _match_scene(prior, new):
     if prior is None:
         return new
     out = copy.copy(new)
-    used, parts = (set(), [])
+    (used, parts) = (set(), [])
     for pp in prior.parts:
-        best, bd = (-1, 0.25)
-        for j, npart in enumerate(new.parts):
+        (best, bd) = (-1, 0.25)
+        for (j, npart) in enumerate(new.parts):
             if j in used or npart.part != pp.part:
                 continue
             dd = float(np.linalg.norm(np.asarray(npart.pos[:2]) - np.asarray(pp.pos[:2])))
             if dd < bd:
-                best, bd = (j, dd)
+                (best, bd) = (j, dd)
         if best >= 0:
             used.add(best)
             parts.append(new.parts[best])
@@ -42,9 +42,9 @@ def _match_scene(prior, new):
     return out
 
 def _reset_grasp_yaw(root, part: str, depth: int=6) -> int:
-    seen, n, stack = (set(), 0, [(root, 0)])
+    (seen, n, stack) = (set(), 0, [(root, 0)])
     while stack:
-        o, dpt = stack.pop()
+        (o, dpt) = stack.pop()
         if id(o) in seen or dpt > depth:
             continue
         seen.add(id(o))
@@ -60,22 +60,22 @@ def _reset_grasp_yaw(root, part: str, depth: int=6) -> int:
         if '_yaw' in d and d.get('name') == part and (d['_yaw'] is not None):
             o._yaw = None
             n += 1
-        stack += [(v, dpt + 1) for k, v in d.items() if not k.startswith('__')]
+        stack += [(v, dpt + 1) for (k, v) in d.items() if not k.startswith('__')]
     return n
 
 def _quat_mul_wxyz(a, b):
-    w1, x1, y1, z1 = a
-    w2, x2, y2, z2 = b
+    (w1, x1, y1, z1) = a
+    (w2, x2, y2, z2) = b
     return np.array([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2])
 
 def _heading_delta(q_from, q_to):
     import mujoco
-    Ra, Rb = (np.zeros(9), np.zeros(9))
+    (Ra, Rb) = (np.zeros(9), np.zeros(9))
     mujoco.mju_quat2Mat(Ra, np.asarray(q_from, float))
     mujoco.mju_quat2Mat(Rb, np.asarray(q_to, float))
-    Ra, Rb = (Ra.reshape(3, 3), Rb.reshape(3, 3))
+    (Ra, Rb) = (Ra.reshape(3, 3), Rb.reshape(3, 3))
     k = int(np.argmax([np.linalg.norm(Ra[:2, i]) for i in range(2)]))
-    a, b = (Ra[:2, k], Rb[:2, k])
+    (a, b) = (Ra[:2, k], Rb[:2, k])
     if np.linalg.norm(a) < 0.3 or np.linalg.norm(b) < 0.3:
         return None
     d = np.arctan2(b[1], b[0]) - np.arctan2(a[1], a[0])
@@ -106,6 +106,7 @@ class ClassicalPolicy:
     REFINE_EACH_DESCENT = True
     REFINE_EACH_DESCENT_KINDS = ('bolt',)
     DESCENT_REFINE2 = 10
+    REFINE2_MAX_JUMP = 0.01
     REFINE_MAX_JUMP = 0.03
     REFINE_MAX_JUMP_CONF = 0.08
     REFINE_MIN_CONF = 0.5
@@ -123,6 +124,8 @@ class ClassicalPolicy:
     FORCE_GOV_SIM = False
     FORCE_CAP = 100.0
     FORCE_HOLD = 4
+    SIM_FORCE_GUARD = True
+    SIM_FORCE_GUARD_CAP = 120.0
     START_SYNC_ERR = 0.005
     REAL_TRAY_BLOCK_CLEAR = 0.02
     REAL_TRAY_BLOCK_CLEAR_FLAT = 0.035
@@ -175,7 +178,7 @@ class ClassicalPolicy:
         self.refined: dict[str, int] = {}
         self.descend_steps: dict[str, int] = {}
         self._prev_phase = ''
-        self.tcp_caps, self.tcp_peak = (0, 0.0)
+        (self.tcp_caps, self.tcp_peak) = (0, 0.0)
         self.pending_refine: str | None = None
         self.refines: list[dict] = []
         self.unwinds = 0
@@ -190,6 +193,7 @@ class ClassicalPolicy:
         self._twin_f = 0.0
         self._fgov_left = 0
         self.force_holds = 0
+        self.force_guards = 0
         self._grip_seen = False
         self._dwell_prev = None
         self._dwell_steps = 0
@@ -198,7 +202,7 @@ class ClassicalPolicy:
     def attach_oracle(self, real_sim, noise=None):
         if real_sim is not None:
             _require_eval()
-        self._oracle, self._noise = (real_sim, noise)
+        (self._oracle, self._noise) = (real_sim, noise)
 
     def refine(self, images, proprio, prior, full: bool=True):
         if getattr(self, '_refine_hook', None) is not None:
@@ -215,13 +219,13 @@ class ClassicalPolicy:
             new.parts = [p for p in new.parts if self.TABLE_X[0] <= float(p.pos[0]) <= self.TABLE_X[1] and self.TABLE_Y[0] <= float(p.pos[1]) <= self.TABLE_Y[1]]
         self._raw_new = new
         out = _match_scene(prior, new)
-        out.fixture_xy, out.fixture_yaw = (np.asarray(prior.fixture_xy, float), float(prior.fixture_yaw))
+        (out.fixture_xy, out.fixture_yaw) = (np.asarray(prior.fixture_xy, float), float(prior.fixture_yaw))
         return out
 
     def _resync(self, env: dict, reason: str, step: int):
         if len(self.resyncs) >= self.MAX_RESYNC or self.resync_mode == 'off' or self._over_budget():
             return
-        images = {c: _decode(v) for c, v in env['images'].items()}
+        images = {c: _decode(v) for (c, v) in env['images'].items()}
         prior = self.twin.current_scene(self.scene) if getattr(self, 'scene', None) is not None else None
         self._raw_new = None
         try:
@@ -243,7 +247,7 @@ class ClassicalPolicy:
                 self._fgov_on = bool(self.FORCE_GOV)
         real_g = float(env['proprio']['gripper'])
         skip = self.twin.held_parts() if real_g > 0.07 and reason != 'grip' else set()
-        skip = set(skip) | {self.twin.scene_names[j] for j, pe in enumerate(scene.parts) if j < len(self.twin.scene_names) and getattr(pe, 'conf', 1.0) <= 0.0}
+        skip = set(skip) | {self.twin.scene_names[j] for (j, pe) in enumerate(scene.parts) if j < len(self.twin.scene_names) and getattr(pe, 'conf', 1.0) <= 0.0}
         moved = self.twin.apply_scene(scene, skip=skip)
         from scripted import make_expert
         self.expert = make_expert(self.twin.sim)
@@ -254,7 +258,7 @@ class ClassicalPolicy:
     PARK_REMATCH = True
     REFINE_TABLE_BOUNDS = True
     REMATCH_STEAL_MOVE = 0.03
-    REMATCH_FIXTURE_CLEAR = 0.03
+    REMATCH_FIXTURE_CLEAR = 0.06
 
     def _rematch_goals(self, scene, prior, new) -> list:
         import copy
@@ -278,13 +282,13 @@ class ClassicalPolicy:
             return int(m.group(1)) if m else None
 
         def near_size(a, b) -> bool:
-            sa, sb = (msize(a), msize(b))
+            (sa, sb) = (msize(a), msize(b))
             if sa is None or sb is None or sa not in sizes or (sb not in sizes):
                 return sa == sb
             return abs(sizes.index(sa) - sizes.index(sb)) <= 1
 
         def clear(p) -> bool:
-            x, y = (float(p.pos[0]), float(p.pos[1]))
+            (x, y) = (float(p.pos[0]), float(p.pos[1]))
             if not (self.TABLE_X[0] <= x <= self.TABLE_X[1] and self.TABLE_Y[0] <= y <= self.TABLE_Y[1]):
                 return False
             try:
@@ -292,14 +296,14 @@ class ClassicalPolicy:
             except Exception:
                 return False
         out = []
-        for j, pe in enumerate(scene.parts):
+        for (j, pe) in enumerate(scene.parts):
             n = names[j] if j < len(names) else ''
             if n not in goals or getattr(pe, 'conf', 1.0) > 0.0:
                 continue
             here = np.asarray(pe.pos, float)
             cands = [(d2(p.pos, here), p, None) for p in new.parts if id(p) not in used and shape(p.part) == shape(pe.part) and near_size(p.part, pe.part) and clear(p)]
             if not cands:
-                for k, qk in enumerate(scene.parts):
+                for (k, qk) in enumerate(scene.parts):
                     nk = names[k] if k < len(names) else ''
                     if k == j or nk in goals or getattr(qk, 'conf', 1.0) <= 0.0 or (shape(qk.part) != shape(pe.part)) or (k >= len(prior.parts)):
                         continue
@@ -307,9 +311,9 @@ class ClassicalPolicy:
                         cands.append((d2(qk.pos, here), qk, k))
             if not cands:
                 continue
-            _d, best, k = min(cands, key=lambda c: c[0])
+            (_d, best, k) = min(cands, key=lambda c: c[0])
             q = copy.copy(best)
-            q.part, q.conf = (pe.part, max(float(getattr(best, 'conf', 0.5)), 0.5))
+            (q.part, q.conf) = (pe.part, max(float(getattr(best, 'conf', 0.5)), 0.5))
             scene.parts[j] = q
             used.add(id(best))
             if k is not None:
@@ -337,10 +341,10 @@ class ClassicalPolicy:
 
     def _dedupe(self, sc) -> None:
         import re
-        parts, drop = (list(sc.parts), set())
+        (parts, drop) = (list(sc.parts), set())
         for i in range(len(parts)):
             for j in range(i + 1, len(parts)):
-                a, b = (parts[i], parts[j])
+                (a, b) = (parts[i], parts[j])
                 if i in drop or j in drop or a.part != b.part:
                     continue
                 m = re.search('_m(\\d+)', a.part)
@@ -349,7 +353,7 @@ class ClassicalPolicy:
                     drop.add(j if float(getattr(a, 'conf', 1.0)) >= float(getattr(b, 'conf', 1.0)) else i)
         if drop:
             self.diag.append({'dedupe': [(parts[k].part, [round(float(v), 4) for v in parts[k].pos[:2]], round(float(getattr(parts[k], 'conf', 1.0)), 2)) for k in sorted(drop)]})
-            sc.parts = [p for k, p in enumerate(parts) if k not in drop]
+            sc.parts = [p for (k, p) in enumerate(parts) if k not in drop]
     GROUND_MOVED = True
     GROUND_MOVED_D = 0.03
 
@@ -360,17 +364,17 @@ class ClassicalPolicy:
             if images and goal:
                 from classical import goalcheck
                 mv = [float(v) for v in goalcheck.observe(scene, images, goal).moved]
-                self._moved0 = [(p.part.split('_')[0], np.asarray(p.pos[:2], float), v) for p, v in zip(scene.parts, mv)]
-                self.diag.append({'moved0': [(p.part, None if math.isnan(v) else round(v, 2)) for p, v in zip(scene.parts, mv)]})
+                self._moved0 = [(p.part.split('_')[0], np.asarray(p.pos[:2], float), v) for (p, v) in zip(scene.parts, mv)]
+                self.diag.append({'moved0': [(p.part, None if math.isnan(v) else round(v, 2)) for (p, v) in zip(scene.parts, mv)]})
                 return mv
             ref = getattr(self, '_moved0', None)
             if not ref:
                 return None
             out = []
             for p in scene.parts:
-                kind, xy = (p.part.split('_')[0], np.asarray(p.pos[:2], float))
-                near = [(float(np.linalg.norm(xy - q)), v) for k, q, v in ref if k == kind]
-                d, v = min(near, key=lambda t: t[0]) if near else (1.0, float('nan'))
+                (kind, xy) = (p.part.split('_')[0], np.asarray(p.pos[:2], float))
+                near = [(float(np.linalg.norm(xy - q)), v) for (k, q, v) in ref if k == kind]
+                (d, v) = min(near, key=lambda t: t[0]) if near else (1.0, float('nan'))
                 out.append(v if d <= self.GROUND_MOVED_D else float('nan'))
             return out
         except Exception as exc:
@@ -395,7 +399,7 @@ class ClassicalPolicy:
             if images and goal and self.crosscheck:
                 try:
                     from classical import goalcheck
-                    spec2, chk, _ev = goalcheck.check_and_fix(spec, scene, images, goal)
+                    (spec2, chk, _ev) = goalcheck.check_and_fix(spec, scene, images, goal)
                     if spec2 is not None and spec2.goals and (len(spec2.goals) == len(spec.goals)) and (len(set((g.part for g in spec2.goals))) == len(spec2.goals)):
                         changed = [(g.part, g.seat, g.on, g.pose) for g in spec2.goals] != [(g.part, g.seat, g.on, g.pose) for g in spec.goals]
                         self.diag.append({'crosscheck': round(float(getattr(chk, 'score', 0.0)), 3), 'changed': changed})
@@ -406,7 +410,7 @@ class ClassicalPolicy:
         if images and goal:
             try:
                 from classical import goalcheck
-                spec2, src = goalcheck.fallback(spec, scene, images, goal)
+                (spec2, src) = goalcheck.fallback(spec, scene, images, goal)
                 self.diag.append({'spec_from': src})
                 if spec2 is not None and spec2.goals:
                     return spec2
@@ -422,9 +426,9 @@ class ClassicalPolicy:
         if self._oracle is not None:
             self.twin = Twin.clone(self._oracle, self._noise)
         else:
-            images = {c: _decode(v) for c, v in env['images'].items()}
-            goal = {c: _decode(v) for c, v in (env.get('goal') or {}).items()}
-            self.home_images, self.goal_images = (images, goal)
+            images = {c: _decode(v) for (c, v) in env['images'].items()}
+            goal = {c: _decode(v) for (c, v) in (env.get('goal') or {}).items()}
+            (self.home_images, self.goal_images) = (images, goal)
             t1 = time.time()
             self.scene = self.perceive(images, goal, env['proprio'], None)
             self.scene0 = self.scene
@@ -439,7 +443,12 @@ class ClassicalPolicy:
             self._real_edge(self.maybe_real)
             import scripted.skills_fixture as _sf
             _sf.SIDE_INSERT_SIM = not self.maybe_real
+            import scripted.bt as _bt
+            if hasattr(_bt, 'LEAN_LAST_SIM'):
+                _bt.LEAN_LAST_SIM = not self.maybe_real
             self._sim_washer_soft(self.maybe_real)
+            _sf.M24SEAT_SIM = not self.maybe_real
+            _sf.THRUDROP_SIM = not self.maybe_real
             if self.real:
                 self.crosscheck = False
                 self.diag.append({'real': True})
@@ -447,7 +456,7 @@ class ClassicalPolicy:
             t2 = time.time()
             self.spec = self.parse(env.get('instruction', ''), self.scene, images, goal)
             t3 = time.time()
-            self.twin, self.spec, self.scene = self._twin_with_fallbacks(self.spec, self.scene, images, goal)
+            (self.twin, self.spec, self.scene) = self._twin_with_fallbacks(self.spec, self.scene, images, goal)
             self._sim_grip_tray()
             self.t_parts = {'perceive': round(t2 - t1, 3), 'parse': round(t3 - t2, 3), 'twin': round(time.time() - t3, 3)}
             if self.use_look and (not self.real):
@@ -475,7 +484,7 @@ class ClassicalPolicy:
         for pe in self.scene.parts:
             by_kind.setdefault(pe.part.split('_')[0], []).append(pe)
         changed = []
-        for kind, parts in by_kind.items():
+        for (kind, parts) in by_kind.items():
             want = kits.get(kind)
             if not want:
                 continue
@@ -488,7 +497,7 @@ class ClassicalPolicy:
                 from classical.kit_tables import PARTS
                 size = lambda k: float(PARTS.get(k, {}).get('m', 0.0))
                 ranked = sorted(parts, key=lambda pe: (size(pe.part), pe.part))
-                for pe, k in zip(ranked, sorted(want, key=size)):
+                for (pe, k) in zip(ranked, sorted(want, key=size)):
                     if pe.part != k:
                         changed.append((pe.part, k))
                         pe.part = k
@@ -498,7 +507,7 @@ class ClassicalPolicy:
 
     def _relabel_to_seats(self, spec, scene):
         import copy
-        spec2, scene2 = (copy.deepcopy(spec), copy.deepcopy(scene))
+        (spec2, scene2) = (copy.deepcopy(spec), copy.deepcopy(scene))
         changed = False
         for g in spec2.goals:
             want = self._SEAT_PART.get(g.seat)
@@ -525,23 +534,23 @@ class ClassicalPolicy:
         tries = [('parse', spec, scene)]
         errs = []
         for i in range(4):
-            name, sp, sc = tries[i] if i < len(tries) else (None, None, None)
+            (name, sp, sc) = tries[i] if i < len(tries) else (None, None, None)
             if sp is None:
                 if i == 1:
-                    sp, sc = self._relabel_to_seats(spec, scene)
+                    (sp, sc) = self._relabel_to_seats(spec, scene)
                     name = 'relabel'
                 elif i == 2 and images and goal:
                     try:
                         from classical import goalcheck
-                        sp, _chk, _ev = goalcheck.check_and_fix(spec, scene, images, goal)
-                        sc, name = (scene, 'goalcheck')
+                        (sp, _chk, _ev) = goalcheck.check_and_fix(spec, scene, images, goal)
+                        (sc, name) = (scene, 'goalcheck')
                     except Exception as exc:
                         errs.append(f'goalcheck: {type(exc).__name__}: {exc}'[:120])
                         sp = None
                 elif i == 3 and images and goal:
                     try:
                         from classical import goalcheck
-                        sp, sc, name = (goalcheck.infer_spec(scene, images, goal), scene, 'views')
+                        (sp, sc, name) = (goalcheck.infer_spec(scene, images, goal), scene, 'views')
                     except Exception as exc:
                         errs.append(f'views: {type(exc).__name__}: {exc}'[:120])
                         sp = None
@@ -557,7 +566,7 @@ class ClassicalPolicy:
         raise RuntimeError('no buildable task: ' + ' | '.join(errs))
 
     def _look_chunk(self) -> list[dict]:
-        acts, last = ([], np.zeros(6))
+        (acts, last) = ([], np.zeros(6))
         for _ in range(self.chunk):
             self.look_steps = getattr(self, 'look_steps', 0) + 1
             if self.look_steps > 48:
@@ -575,13 +584,14 @@ class ClassicalPolicy:
                 v = np.clip(err, -self.LOOK_VMAX, self.LOOK_VMAX)
                 v = np.sign(v) * np.minimum(np.abs(v), np.sqrt(2 * 0.012 * np.abs(err)) + 0.0001)
                 v = np.where(np.abs(v) > np.abs(last) + 0.012, np.sign(v) * (np.abs(last) + 0.012), v)
-                dq, _ = self.gov.limit(tgt, v)
+                (dq, _) = self.gov.limit(tgt, v)
                 dq = np.clip(dq, -MAX_DQ, MAX_DQ)
             self.twin.step(dq, 1.0)
             last = dq
             acts.append({'type': 'joint_delta', 'values': [float(v) for v in dq], 'gripper': 1.0})
         return acts
     LOOK_CROSSCHECK = True
+    LOOK_GHOST_MERGE = True
     FIXTURE_MEAN = True
     FIXTURE_MEAN_MAX = 0.006
 
@@ -589,7 +599,7 @@ class ClassicalPolicy:
         s0 = getattr(self, 'scene0', None)
         if not self.FIXTURE_MEAN or self.real or s0 is None or (s0.fixture_xy is None) or (scene.fixture_xy is None):
             return
-        f0, f1 = (np.asarray(s0.fixture_xy, float), np.asarray(scene.fixture_xy, float))
+        (f0, f1) = (np.asarray(s0.fixture_xy, float), np.asarray(scene.fixture_xy, float))
         if float(np.linalg.norm(f0 - f1)) > self.FIXTURE_MEAN_MAX:
             self.diag.append({'fixture_mean': 'skipped', 'd_mm': round(float(np.linalg.norm(f0 - f1)) * 1000, 2)})
             return
@@ -597,16 +607,74 @@ class ClassicalPolicy:
         scene.fixture_xy = 0.5 * (f0 + f1)
         scene.fixture_yaw = float(s0.fixture_yaw) + 0.5 * dyaw
         self.diag.append({'fixture_mean': [round(float(v), 4) for v in scene.fixture_xy]})
+    STAND_TRIANGULATE = True
+    STAND_TRI_BASES_ONLY = True
+    STAND_TRI_PAIR_D = 0.01
+    STAND_TRI_MAX_MOVE = 0.004
+    STAND_TRI_MIN_SIN = 0.4
+    STAND_TRI_MIN_MOVE = 0.0005
+
+    def _stand_triangulate(self, scene, pro) -> None:
+        s0 = getattr(self, 'scene0', None)
+        if s0 is None or pro is None or pro.get('joint_pos') is None:
+            return
+        from classical.perception.cameras import WRIST_AT_HOME, wrist_camera
+        try:
+            c1 = np.asarray(wrist_camera(pro['joint_pos']).t, float)[:2]
+        except Exception as exc:
+            self.diag.append({'stand_tri_error': f'{type(exc).__name__}: {exc}'[:120]})
+            return
+        c0 = np.asarray(WRIST_AT_HOME[0], float)[:2]
+        bases = None
+        if self.STAND_TRI_BASES_ONLY:
+            spec = getattr(self, 'spec', None)
+            kit = {p.id: p.part for p in getattr(spec, 'parts', [])} if spec is not None else {}
+            bases = {kit.get(g.on, g.on) for g in getattr(spec, 'goals', []) if getattr(g, 'on', None)}
+        done = []
+        for pe in scene.parts:
+            if pe.start != 'standing' or not pe.part.startswith('bolt') or (not getattr(pe, 'wrist_xy', False)):
+                continue
+            if bases is not None and pe.part not in bases:
+                continue
+            e1 = np.asarray(pe.pos[:2], float)
+            near = [h for h in s0.parts if h.part == pe.part and h.start == 'standing' and getattr(h, 'wrist_xy', False) and (float(np.linalg.norm(np.asarray(h.pos[:2], float) - e1)) < self.STAND_TRI_PAIR_D)]
+            if len(near) != 1:
+                continue
+            e0 = np.asarray(near[0].pos[:2], float)
+            across = []
+            for (e, c) in ((e0, c0), (e1, c1)):
+                u = c - e
+                n = float(np.linalg.norm(u))
+                if n < 0.05:
+                    break
+                across.append(np.array([-u[1], u[0]]) / n)
+            if len(across) < 2:
+                continue
+            A = np.array(across)
+            if abs(float(np.linalg.det(A))) < self.STAND_TRI_MIN_SIN:
+                continue
+            p = np.linalg.solve(A, np.array([across[0] @ e0, across[1] @ e1]))
+            move = float(np.linalg.norm(p - e1))
+            if move < self.STAND_TRI_MIN_MOVE:
+                done.append((pe.part, 'small', round(move * 1000, 2)))
+                continue
+            if move > self.STAND_TRI_MAX_MOVE:
+                done.append((pe.part, 'kept', round(move * 1000, 2)))
+                continue
+            pe.pos = np.array([float(p[0]), float(p[1]), float(pe.pos[2])])
+            done.append((pe.part, [round(float(v), 4) for v in p], round(move * 1000, 2)))
+        if done:
+            self.diag.append({'stand_tri': done})
     LOOK_KEEP_XCHECK = True
     LOOK_KEEP_MAX_D = 0.05
 
     def _look_keep_xcheck(self, spec, scene):
         import copy
         from classical import goalcheck
-        s0, sc0 = (self.spec, self.scene)
+        (s0, sc0) = (self.spec, self.scene)
         ref0 = {r.id: r for r in s0.parts}
-        out, kept = (copy.deepcopy(spec), [])
-        for k, g0 in enumerate(s0.goals):
+        (out, kept) = (copy.deepcopy(spec), [])
+        for (k, g0) in enumerate(s0.goals):
             g1 = out.goals[k]
             kit1 = {r.id: r.part for r in out.parts}
             r0 = ref0.get(g0.part)
@@ -617,7 +685,7 @@ class ClassicalPolicy:
             if not 0 <= i0 < len(sc0.parts):
                 continue
             xy0 = np.asarray(sc0.parts[i0].pos[:2], float)
-            hits = [(float(np.linalg.norm(np.asarray(p.pos[:2], float) - xy0)), i) for i, p in enumerate(scene.parts) if p.part == pid0]
+            hits = [(float(np.linalg.norm(np.asarray(p.pos[:2], float) - xy0)), i) for (i, p) in enumerate(scene.parts) if p.part == pid0]
             if not hits or min(hits)[0] > self.LOOK_KEEP_MAX_D:
                 continue
             i = min(hits)[1]
@@ -626,30 +694,59 @@ class ClassicalPolicy:
             for r in out.parts:
                 if r.id == pid0:
                     r.instance = i
-            out.goals[k].seat, out.goals[k].pose = (g0.seat, g0.pose)
+            (out.goals[k].seat, out.goals[k].pose) = (g0.seat, g0.pose)
             kept.append([k, old, pid0, g0.seat])
         if not kept or len({g.part for g in out.goals}) != len(out.goals):
             return spec
         out.notes = '; '.join((x for x in (out.notes, f'look: step-0 goal-view goals kept {kept}') if x))
         self.diag.append({'look_keep': kept})
         return out
+    LOOK_KEEP_GOAL_PARTS = True
+    LOOK_RESTORE_D = 0.03
+    LOOK_RESTORE_MOVED = 0.5
+
+    def _look_restore_goal_parts(self, scene):
+        import copy
+        (s0, sc0, mv0) = (self.spec, self.scene, getattr(self, '_moved0', None))
+        if s0 is None or sc0 is None or (not mv0) or (len(mv0) != len(sc0.parts)):
+            return
+        ref = {r.id: r for r in s0.parts}
+        back = []
+        for g in s0.goals:
+            r = ref.get(g.part)
+            i0 = r.instance if r is not None else -1
+            if not 0 <= i0 < len(sc0.parts) or not mv0[i0][2] >= self.LOOK_RESTORE_MOVED:
+                continue
+            h = sc0.parts[i0]
+            views = list(getattr(h, 'views', None) or [])
+            if len(views) < 2 and 'wrist' not in views:
+                continue
+            xy0 = np.asarray(h.pos[:2], float)
+            kind = h.part.split('_')[0]
+            near = [(float(np.linalg.norm(np.asarray(p.pos[:2], float) - xy0)), p.part.split('_')[0]) for p in scene.parts]
+            if any((d <= self.LOOK_RESTORE_D and k == kind for (d, k) in near)) or any((d <= 0.02 for (d, _) in near)):
+                continue
+            scene.parts.append(copy.deepcopy(h))
+            back.append((h.part, [round(float(v), 4) for v in xy0], round(float(getattr(h, 'conf', 1.0)), 2)))
+        if back:
+            self.diag.append({'look_restore': back})
 
     def _look_perceive(self, env: dict):
         from twin import Twin
         t0 = time.time()
-        images = {c: _decode(v) for c, v in env['images'].items()}
+        images = {c: _decode(v) for (c, v) in env['images'].items()}
         pro = env['proprio']
         target = np.array(self.twin.env.target, float)
         try:
             scene = self.perceive(images, None, pro, None)
             for pe in scene.parts:
-                best, bd = (None, 0.03)
+                (best, bd) = (None, 0.03)
                 for h in self.scene.parts:
                     if h.part.split('_')[0] != pe.part.split('_')[0]:
                         continue
                     dd = float(np.linalg.norm(np.asarray(h.pos[:2]) - np.asarray(pe.pos[:2])))
                     if dd < bd:
-                        best, bd = (h, dd)
+                        (best, bd) = (h, dd)
                 home_wrist = 'wrist' in (getattr(best, 'views', None) or ['wrist']) if best is not None else True
                 look_wrist = 'wrist' in (getattr(pe, 'views', None) or [])
                 if best is not None and best.part != pe.part and (home_wrist or not look_wrist):
@@ -663,9 +760,21 @@ class ClassicalPolicy:
             if new_only:
                 self.diag.append({'look_dropped': [(p.part, round(float(p.conf), 2)) for p in new_only]})
                 scene.parts = [p for p in scene.parts if all((p is not q for q in new_only))]
+            if self.LOOK_KEEP_GOAL_PARTS and (not self.maybe_real):
+                self._look_restore_goal_parts(scene)
             if len(scene.parts) < len(self.scene.parts) - 1 and self.scene.parts:
-                raise RuntimeError(f'look sees {len(scene.parts)} parts, home saw {len(self.scene.parts)}')
+                if not (self.LOOK_GHOST_MERGE and (not self.maybe_real)):
+                    raise RuntimeError(f'look sees {len(scene.parts)} parts, home saw {len(self.scene.parts)}')
+                lost = [h for h in self.scene.parts if not any((q.part.split('_')[0] == h.part.split('_')[0] and float(np.linalg.norm(np.asarray(q.pos[:2]) - np.asarray(h.pos[:2]))) < 0.05 for q in scene.parts))]
+                ghost = [h for h in lost if len(getattr(h, 'views', None) or []) == 1 and 'wrist' not in (getattr(h, 'views', None) or [])]
+                if not ghost:
+                    raise RuntimeError(f'look sees {len(scene.parts)} parts, home saw {len(self.scene.parts)}')
+                keep = [h for h in lost if all((h is not g for g in ghost))]
+                scene.parts = list(scene.parts) + keep
+                self.diag.append({'look_ghosts': [(h.part, [round(float(v), 3) for v in h.pos[:2]]) for h in ghost], 'look_kept': [h.part for h in keep]})
             self._fixture_mean(scene)
+            if self.STAND_TRIANGULATE and (not self.maybe_real):
+                self._stand_triangulate(scene, pro)
             if self.LOOK_CROSSCHECK and (not self.maybe_real):
                 spec = self.parse(env.get('instruction', ''), scene, getattr(self, 'home_images', None), getattr(self, 'goal_images', None))
             else:
@@ -674,10 +783,10 @@ class ClassicalPolicy:
                 raise RuntimeError('look parse differs in goal count')
             if self.LOOK_KEEP_XCHECK and (not self.maybe_real) and any((d.get('changed') for d in self.diag if 'crosscheck' in d)):
                 spec = self._look_keep_xcheck(spec, scene)
-            tw, spec, scene = self._twin_with_fallbacks(spec, scene, getattr(self, 'home_images', None), getattr(self, 'goal_images', None))
+            (tw, spec, scene) = self._twin_with_fallbacks(spec, scene, getattr(self, 'home_images', None), getattr(self, 'goal_images', None))
         except Exception as exc:
             self.diag.append({'look_error': f'{type(exc).__name__}: {exc}'[:200]})
-            tw, scene, spec = (None, None, None)
+            (tw, scene, spec) = (None, None, None)
         if tw is not None:
             d = tw.env.data
             d.qpos[:6] = np.asarray(pro['joint_pos'], float)
@@ -688,7 +797,7 @@ class ClassicalPolicy:
             mujoco.mj_forward(tw.env.model, d)
             tw.env._refresh_scene_kinematics()
             tw.sim.obs = tw.env._obs()
-            self.twin, self.scene, self.spec = (tw, scene, spec)
+            (self.twin, self.scene, self.spec) = (tw, scene, spec)
             from governor import Governor
             self.gov = Governor(self.twin.env.model, speed_max=0.52 if self.speed > 0 else 0.45)
         from scripted import make_expert
@@ -706,7 +815,7 @@ class ClassicalPolicy:
         if not name or name not in self.twin.scene_names:
             return
         j = self.twin.scene_names.index(name)
-        images = {c: _decode(v) for c, v in env['images'].items()}
+        images = {c: _decode(v) for (c, v) in env['images'].items()}
         prior = self.twin.current_scene(self.scene)
         t0 = time.time()
         try:
@@ -715,10 +824,14 @@ class ClassicalPolicy:
         except Exception as exc:
             self.refines.append({'step': step, 'part': name, 'error': f'{type(exc).__name__}: {exc}'[:120]})
             return
-        pe, pp = (new.parts[j], prior.parts[j])
+        (pe, pp) = (new.parts[j], prior.parts[j])
         jump = float(np.linalg.norm(np.asarray(pe.pos[:2]) - np.asarray(pp.pos[:2])))
         rec = {'step': step, 'part': name, 'conf': round(float(getattr(pe, 'conf', 1.0)), 2), 'jump_mm': round(jump * 1000, 1), 's': round(time.time() - t0, 3)}
         conf = float(getattr(pe, 'conf', 1.0))
+        if self.REFINE2_MAX_JUMP and (not self.maybe_real) and (self.refined.get(name, 0) >= 2) and (jump > self.REFINE2_MAX_JUMP):
+            rec['rejected'] = 'second_jump'
+            self.refines.append(rec)
+            return
         if conf >= self.REFINE_MIN_CONF and (jump <= self.REFINE_MAX_JUMP or (jump <= self.REFINE_MAX_JUMP_CONF and conf >= 0.6)):
             if jump < self.REFINE_XY_ONLY:
                 import copy as _copy
@@ -754,7 +867,7 @@ class ClassicalPolicy:
         return getattr(self, 't_act', 0.0) > self.PERCEPTION_BUDGET_S
 
     def _act(self, env: dict) -> dict:
-        ep, step = (env.get('episode_id'), int(env.get('step', 0)))
+        (ep, step) = (env.get('episode_id'), int(env.get('step', 0)))
         key = (ep, step)
         if key in self.cache:
             return self.cache[key]
@@ -820,8 +933,8 @@ class ClassicalPolicy:
                 self.unwinds = getattr(self, 'unwinds', 0) + 1
                 d['unwind'] = round(float(np.abs(jp - np.asarray(self.twin.env.target, float)[:6]).max()), 4)
                 return self._reply(key, d, acts, 'unwind')
-        g_real, g_twin = (float(pro['gripper']), float(self.twin.sim.obs.gripper))
-        real_empty, twin_empty = (g_real < self.GRIP_EMPTY, g_twin < self.GRIP_EMPTY)
+        (g_real, g_twin) = (float(pro['gripper']), float(self.twin.sim.obs.gripper))
+        (real_empty, twin_empty) = (g_real < self.GRIP_EMPTY, g_twin < self.GRIP_EMPTY)
         if self.last_g < 0.5 and real_empty != twin_empty and (abs(g_real - g_twin) > self.GRIP_TOL):
             self.grip_bad += 1
         else:
@@ -863,16 +976,16 @@ class ClassicalPolicy:
                 hold = self._dwell_hold(g_meas, step)
                 if hold:
                     return self._reply(key, d, hold, 'dwell')
-                pending, self._deferred = (self._deferred[:2], None)
+                (pending, self._deferred) = (self._deferred[:2], None)
         for _ in range(n):
             if pending is not None:
-                (dq, g), pending = (pending, None)
+                ((dq, g), pending) = (pending, None)
             else:
                 if self.expert.done:
                     self.done = True
                     break
                 try:
-                    dq, g = self.expert.act(self.twin.sim)
+                    (dq, g) = self.expert.act(self.twin.sim)
                 except Exception as exc:
                     import traceback
                     traceback.print_exc()
@@ -897,27 +1010,30 @@ class ClassicalPolicy:
                         self._deferred = (dq, g, self.expert)
                         return self._reply(key, d, hold, 'dwell')
             ph = str(getattr(self.expert, 'phase', ''))
-            prev_ph, self._prev_phase = (self._prev_phase, ph)
+            (prev_ph, self._prev_phase) = (self._prev_phase, ph)
             if self.use_hover_refine and any((t in ph for t in self.REFINE_PHASES)) and actions and (self._goal_part_of_phase(ph) not in self.twin.held_parts()):
                 part = self._goal_part_of_phase(ph)
                 if self.REFINE_EACH_DESCENT and prev_ph != ph and part.startswith(self.REFINE_EACH_DESCENT_KINDS):
-                    self.refined[part], self.descend_steps[part] = (0, 0)
+                    (self.refined[part], self.descend_steps[part]) = (0, 0)
                 self.descend_steps[part] = self.descend_steps.get(part, 0) + 1
                 second = self.refine_twice and self.refined.get(part, 0) == 1 and (self.descend_steps[part] == self.DESCENT_REFINE2)
                 if part and (self.refined.get(part, 0) < 1 or second):
                     self.refined[part] = self.refined.get(part, 0) + 1
                     self.pending_refine = part
                     dq = guard_dq(self.twin.sim, np.asarray(dq, float))
-                    dq, _info = self.gov.limit(np.asarray(self.twin.env.target, float)[:6], dq)
+                    (dq, _info) = self.gov.limit(np.asarray(self.twin.env.target, float)[:6], dq)
                     dq = self._tcp_cap(dq)
                     dq = np.clip(dq, -MAX_DQ, MAX_DQ)
                     g = float(np.clip(g, 0.0, 1.0))
-                    self.twin.step(dq, g)
+                    if self._fguard():
+                        (dq, g, _f) = self._guarded_step(dq, g)
+                    else:
+                        self.twin.step(dq, g)
                     self.last_g = g
                     actions.append({'type': 'joint_delta', 'values': [float(v) for v in dq], 'gripper': g})
                     break
             dq = guard_dq(self.twin.sim, np.asarray(dq, float))
-            dq, _info = self.gov.limit(np.asarray(self.twin.env.target, float)[:6], dq)
+            (dq, _info) = self.gov.limit(np.asarray(self.twin.env.target, float)[:6], dq)
             dq = self._tcp_cap(dq)
             dq = np.clip(dq, -MAX_DQ, MAX_DQ)
             g = float(np.clip(g, 0.0, 1.0))
@@ -929,7 +1045,12 @@ class ClassicalPolicy:
                     self._fgov_left -= 1
                     lead = np.asarray(self.twin.env.target, float)[:6] - np.asarray(self.twin.env.data.qpos[:6], float)
                     dq = np.clip(-0.5 * lead, -0.04, 0.04)
-                self._twin_f = self._twin_step_force(dq, g)
+                if self._fguard():
+                    (dq, g, self._twin_f) = self._guarded_step(dq, g)
+                else:
+                    self._twin_f = self._twin_step_force(dq, g)
+            elif self._fguard():
+                (dq, g, _f) = self._guarded_step(dq, g)
             else:
                 self.twin.step(dq, g)
             self.last_g = g
@@ -980,11 +1101,14 @@ class ClassicalPolicy:
         if hasattr(_ss, 'SIM_DEEP_ENGAGE'):
             _ss.SIM_DEEP_ENGAGE = bool(self.SIM_WASHER_DEEP) and (not real)
     SIM_WASHER_SOFT = True
+    SIM_WASHER_OVER = True
 
     def _sim_washer_soft(self, real: bool) -> None:
         import scripted.skills_fixture as _sf
         if hasattr(_sf, 'SIM_WASHER_SOFT'):
             _sf.SIM_WASHER_SOFT = bool(self.SIM_WASHER_SOFT) and (not real)
+        if hasattr(_sf, 'SIM_WASHER_OVER'):
+            _sf.SIM_WASHER_OVER = bool(self.SIM_WASHER_OVER) and (not real)
     TCP_SOFT = 0.4
     TCP_HARD = 0.48
     TCP_CMD_CAP = 0.36
@@ -997,7 +1121,7 @@ class ClassicalPolicy:
             return dq
         import mujoco
         env = self.twin.env
-        m, d = (env.model, env.data)
+        (m, d) = (env.model, env.data)
         from rc_engine import embodiment as _emb
         jac = np.zeros((3, m.nv))
         mujoco.mj_jacSite(m, d, jac, None, m.site(_emb.GRIPPERFRAME).id)
@@ -1051,6 +1175,34 @@ class ClassicalPolicy:
             env.safety_peaks = {k: max(saved[k], env.safety_peaks.get(k, 0.0)) for k in saved}
         return f
 
+    def _fguard(self) -> bool:
+        return bool(self.SIM_FORCE_GUARD and (not self.real) and (not self.maybe_real))
+
+    def _guarded_step(self, dq, g):
+        from scripted.skills_fixture import _sim_restore, _sim_snapshot
+        sim = self.twin.sim
+        snap = _sim_snapshot(sim)
+        lead = np.asarray(self.twin.env.target, float)[:6] - np.asarray(self.twin.env.data.qpos[:6], float)
+        f = self._twin_step_force(dq, g)
+        cap = float(self.SIM_FORCE_GUARD_CAP)
+        if f <= cap:
+            return (dq, g, f)
+        self.force_guards += 1
+        g_hold = float(np.clip(self.last_g, 0.0, 1.0))
+        best = None
+        for back in (0.5, 1.0):
+            cand = np.clip(-back * lead, -0.04, 0.04)
+            _sim_restore(sim, snap)
+            fc = self._twin_step_force(cand, g_hold)
+            if fc <= cap:
+                return (cand, g_hold, fc)
+            if best is None or fc < best[2]:
+                best = (cand, g_hold, fc)
+        if best[0] is not cand:
+            _sim_restore(sim, snap)
+            self._twin_step_force(best[0], best[1])
+        return best
+
     def _dwell_hold(self, g_meas: float, step: int):
         g_twin = float(self.twin.sim.obs.gripper)
         caught = abs(g_meas - g_twin) < self.DWELL_TOL
@@ -1058,7 +1210,7 @@ class ClassicalPolicy:
         if caught or still or self._dwell_steps >= self.DWELL_MAX:
             if self._dwell_steps:
                 self.dwells.append({'step': step, 'held': self._dwell_steps, 'g_real': round(g_meas, 3), 'g_twin': round(g_twin, 3)})
-            self._dwell_prev, self._dwell_steps = (None, 0)
+            (self._dwell_prev, self._dwell_steps) = (None, 0)
             return None
         self._dwell_prev = g_meas
         self._dwell_steps += self.DWELL_HOLD

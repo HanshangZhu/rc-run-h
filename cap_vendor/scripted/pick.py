@@ -29,11 +29,11 @@ def part_of(sim, name):
     return sim.env._parts[name].part
 
 def main_axis(sim, name) -> np.ndarray:
-    _p, R = sim.part_pose(name)
+    (_p, R) = sim.part_pose(name)
     return R[:, 0] if part_of(sim, name).shape == 'bolt' else R[:, 2]
 
 def lowest_z(sim, name) -> float:
-    pos, R = sim.part_pose(name)
+    (pos, R) = sim.part_pose(name)
     low = math.inf
     for c in part_of(sim, name).colliders:
         a = R[:, 0] if c.along == 'x' else R[:, 2]
@@ -55,7 +55,7 @@ def start_state(sim, name) -> str:
 class PickSkill:
 
     def __init__(self, ex, sim, name: str, prefix: str='', bolt_grip: str='mid'):
-        self.ex, self.name, self.prefix, self.bolt_grip = (ex, name, prefix, bolt_grip)
+        (self.ex, self.name, self.prefix, self.bolt_grip) = (ex, name, prefix, bolt_grip)
         self.part = part_of(sim, name)
         self.shape = self.part.shape
         self.others = [n for n in sim.env._parts if n != name and (n in {tp.name for tp in sim.env.task.parts} or n in sim.env.active_clutter)]
@@ -65,7 +65,7 @@ class PickSkill:
 
     def grasp(self, sim) -> dict:
         p = self.part
-        pos, R = sim.part_pose(self.name)
+        (pos, R) = sim.part_pose(self.name)
         if self.shape == 'bolt':
             pts = sim.env.bolt_points(self.name)
             to_tip = pts['tip'] - pts['under_head']
@@ -100,7 +100,7 @@ class PickSkill:
         pads = [point[:2] + s * (0.5 * gap + 0.01) * d for s in (-1, 1)]
         best = math.inf
         for n in self.others:
-            q, _ = sim.part_pose(n)
+            (q, _) = sim.part_pose(n)
             r = part_of(sim, n).footprint
             for pad in pads:
                 best = min(best, float(np.linalg.norm(q[:2] - pad)) - r)
@@ -125,7 +125,7 @@ class PickSkill:
 
     def _choose_yaw(self, sim, g) -> float:
         q = q_ref(sim, self.ex.ref)
-        _p, Rq = self.ex.kin.fk(q)
+        (_p, Rq) = self.ex.kin.fk(q)
         cur = math.atan2(Rq[1, 1], Rq[0, 1])
         want = g['yaw']
         corner = set()
@@ -139,11 +139,11 @@ class PickSkill:
         else:
             cands = [want]
         from .camcheck import cam_clearance_at
-        best, best_score = (cur, -math.inf)
+        (best, best_score) = (cur, -math.inf)
         tcp = np.array([g['point'][0], g['point'][1], g['point'][2] + self.pad_d])
         both = not (getattr(self, 'head_on_x', False) and g.get('kind') == 'bolt_side')
         best_corner = False
-        for ci, c0 in enumerate(cands):
+        for (ci, c0) in enumerate(cands):
             for c in (cur + wrap(c0 - cur), cur + wrap(c0 + math.pi - cur)) if both else (cur + wrap(c0 - cur),):
                 clear = min(self._clutter_cost(sim, g['point'], c), 0.03)
                 fixture = self._fixture_cost(sim, g['point'], c)
@@ -152,33 +152,33 @@ class PickSkill:
                 cam = 10.0 * min(camcheck.cam_clearance_at(sim, tcp, down_R(c)), 0.06) if camcheck.CAMERA_AWARE else 0.6
                 score = cam + clear * 10.0 - 0.05 * abs(c - cur) - (0.5 if ci in corner else 0.0)
                 if score > best_score:
-                    best, best_score, best_corner = (c, score, ci in corner)
+                    (best, best_score, best_corner) = (c, score, ci in corner)
         self._corner_pick = best_corner
         self._tilt = None
         if lowest_z(sim, self.name) <= 0.03 and self._fixture_cost(sim, g['point'], best) < 0.005:
             n = self._away_from_fixture(sim, g['point'])
             if n is not None:
                 along = math.atan2(-n[0], n[1])
-                c_best, d_best = (best, -1.0)
+                (c_best, d_best) = (best, -1.0)
                 for c0 in cands:
                     for c in (cur + wrap(c0 - cur), cur + wrap(c0 + math.pi - cur)):
                         dd = abs(math.cos(c - along))
                         if dd > d_best:
-                            c_best, d_best = (c, dd)
-                best, self._tilt = (c_best, (n, TILT_AWAY))
+                            (c_best, d_best) = (c, dd)
+                (best, self._tilt) = (c_best, (n, TILT_AWAY))
         return best
 
     def _away_from_fixture(self, sim, point):
         fx = sim.env.fixture_pose
         loc = fx.to_local(point[:2])
         from rc_engine.tasks.fixture import HALF_FOOTPRINT
-        hx, hy = HALF_FOOTPRINT
+        (hx, hy) = HALF_FOOTPRINT
         clamped = np.array([np.clip(loc[0], -hx, hx), np.clip(loc[1], -hy, hy)])
         v = loc - clamped
         if np.linalg.norm(v) < 1e-06:
             return None
         v = v / np.linalg.norm(v)
-        c, s_ = (math.cos(fx.yaw), math.sin(fx.yaw))
+        (c, s_) = (math.cos(fx.yaw), math.sin(fx.yaw))
         w = np.array([c * v[0] - s_ * v[1], s_ * v[0] + c * v[1]])
         return np.array([w[0], w[1], 0.0])
 
@@ -187,7 +187,7 @@ class PickSkill:
         tilt = getattr(self, '_tilt', None)
         if not tilt:
             return R
-        n, th = tilt
+        (n, th) = tilt
         axis = np.cross(np.array([0.0, 0.0, -1.0]), -n)
         nrm = np.linalg.norm(axis)
         if nrm < 1e-06:
@@ -203,13 +203,13 @@ class PickSkill:
         self._width = g['width']
         self._gap = g['width'] + (PRESHAPE_THIN if thin else PRESHAPE_MARGIN)
         self.preshape = min(OPEN, grip_cmd_for_gap(self._gap))
-        self.pad_d, self.tip_d = finger_depths(g['width'])
+        (self.pad_d, self.tip_d) = finger_depths(g['width'])
         return g
 
     def _hover(self, sim):
         g = self._setup(sim)
-        p_now, R_now = self.ex.kin.fk(q_ref(sim, self.ex.ref))
-        pos_now, _ = sim.part_pose(self.name)
+        (p_now, R_now) = self.ex.kin.fk(q_ref(sim, self.ex.ref))
+        (pos_now, _) = sim.part_pose(self.name)
         if lowest_z(sim, self.name) > 0.03 and np.linalg.norm(pos_now - p_now) < 0.2:
             return (np.array([p_now[0], p_now[1], max(p_now[2], HOVER_Z + 0.05)]), R_now)
         key = ('rise', self.ex.i, id(self.ex.phases[self.ex.i]))
@@ -265,7 +265,7 @@ class PickSkill:
     def _lift(self, sim):
         ph = self.ex.phases[self.ex.i]
         if ph.t == 0:
-            p, R = self.ex.kin.fk(q_ref(sim, self.ex.ref))
+            (p, R) = self.ex.kin.fk(q_ref(sim, self.ex.ref))
             self._lift_tgt = (np.array([p[0], p[1], LIFT_Z]), R.copy())
         return self._lift_tgt
 
@@ -296,8 +296,8 @@ class PickSkill:
         return sim.obs.gripper > max(0.095, 0.5 * grip_cmd_for_gap(width))
 
     def _record(self, sim) -> bool:
-        pos, R = sim.part_pose(self.name)
-        p, Rt = self.ex.kin.fk(q_ref(sim, self.ex.ref))
+        (pos, R) = sim.part_pose(self.name)
+        (p, Rt) = self.ex.kin.fk(q_ref(sim, self.ex.ref))
         ok = lowest_z(sim, self.name) > 0.06 and sim.obs.gripper > 0.09
         if ok:
             width = self.grasp(sim)['width']

@@ -10,8 +10,8 @@ def _yaw_quat(yaw: float) -> np.ndarray:
     return np.array([math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)])
 
 def _quat_mul(a, b) -> np.ndarray:
-    w1, x1, y1, z1 = a
-    w2, x2, y2, z2 = b
+    (w1, x1, y1, z1) = a
+    (w2, x2, y2, z2) = b
     return np.array([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2])
 
 @dataclass
@@ -43,8 +43,8 @@ class Twin:
         seed = int(env_r.episode.seed)
         sim.reset(seed)
         tw = cls(sim)
-        m_r, d_r = (env_r.model, env_r.data)
-        m, d = (sim.env.model, sim.env.data)
+        (m_r, d_r) = (env_r.model, env_r.data)
+        (m, d) = (sim.env.model, sim.env.data)
         if m_r.nq != m.nq or m_r.nv != m.nv:
             raise RuntimeError('twin model differs from the real one')
         spec = mujoco.mjtState.mjSTATE_INTEGRATION
@@ -63,12 +63,12 @@ class Twin:
 
     def _perturb(self, nz: Noise) -> None:
         from rc_engine.tasks.fixture import FixturePose, seats_for, FIXTURE_SPEC
-        env, d, m = (self.env, self.env.data, self.env.model)
+        (env, d, m) = (self.env, self.env.data, self.env.model)
         rng = np.random.default_rng(nz.seed)
         fp = env.fixture_pose
         dxy = rng.normal(0, nz.fixture_xy, 2)
         dyaw = float(rng.normal(0, nz.fixture_yaw))
-        c, s = (math.cos(dyaw), math.sin(dyaw))
+        (c, s) = (math.cos(dyaw), math.sin(dyaw))
         new_fp = FixturePose(fp.x + dxy[0], fp.y + dxy[1], fp.yaw + dyaw)
         self.set_fixture(new_fp.x, new_fp.y, new_fp.yaw)
         for name in [tp.name for tp in env.task.parts] + list(env.active_clutter):
@@ -95,13 +95,13 @@ class Twin:
         self.settle(40)
 
     def _leaning(self, name: str) -> bool:
-        env, d, m = (self.env, self.env.data, self.env.model)
+        (env, d, m) = (self.env, self.env.data, self.env.model)
         fb = m.body('fixture').id if _has_body(m, 'fixture') else -1
         pb = env.part_body[name]
         for i in range(d.ncon):
             c = d.contact[i]
-            b1, b2 = (m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2])
-            r1, r2 = (m.body_rootid[b1], m.body_rootid[b2])
+            (b1, b2) = (m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2])
+            (r1, r2) = (m.body_rootid[b1], m.body_rootid[b2])
             if pb in (b1, b2) and fb >= 0 and (fb in (r1, r2)):
                 return True
         return False
@@ -119,7 +119,7 @@ class Twin:
         mujoco.mj_forward(env.model, env.data)
 
     def settle(self, n: int) -> None:
-        m, d = (self.env.model, self.env.data)
+        (m, d) = (self.env.model, self.env.data)
         mujoco.mj_forward(m, d)
         for _ in range(n):
             mujoco.mj_step(m, d)
@@ -152,9 +152,9 @@ class Twin:
         return out
 
     def apply_scene(self, scene, skip: set[str]=frozenset(), min_delta: float=0.0) -> list[str]:
-        env, d = (self.env, self.env.data)
+        (env, d) = (self.env, self.env.data)
         moved = []
-        for j, pe in enumerate(scene.parts):
+        for (j, pe) in enumerate(scene.parts):
             n = self.scene_names[j] if j < len(self.scene_names) else ''
             if not n or n in skip:
                 continue
@@ -180,15 +180,15 @@ class Twin:
         env = self.env
         out = copy.deepcopy(template)
         fp = env.fixture_pose
-        out.fixture_xy, out.fixture_yaw = (np.array([fp.x, fp.y]), float(fp.yaw))
-        for j, pe in enumerate(out.parts):
+        (out.fixture_xy, out.fixture_yaw) = (np.array([fp.x, fp.y]), float(fp.yaw))
+        for (j, pe) in enumerate(out.parts):
             n = self.scene_names[j] if j < len(self.scene_names) else ''
             if not n:
                 continue
-            p, R = env.part_pose(n)
+            (p, R) = env.part_pose(n)
             q = np.zeros(4)
             mujoco.mju_mat2Quat(q, np.asarray(R, float).reshape(9))
-            pe.pos, pe.quat = (np.array(p, float), q)
+            (pe.pos, pe.quat) = (np.array(p, float), q)
         return out
 
     def part_poses(self) -> dict[str, tuple[np.ndarray, np.ndarray]]:
@@ -210,20 +210,20 @@ def _kind(kit_id: str) -> str:
     return kit_id.split('_')[0]
 
 def build_task_json(spec, scene) -> tuple[dict, dict[str, int], dict[str, int]]:
-    parts, used = ([], set())
+    (parts, used) = ([], set())
     pid_scene: dict[str, int] = {}
     standing_bases = {g.on for g in spec.goals if g.on and (not g.seat)}
-    for k, pr in enumerate(spec.parts):
+    for (k, pr) in enumerate(spec.parts):
         i = pr.instance
         if i < 0:
-            i = next((j for j, pe in enumerate(scene.parts) if pe.part == pr.part and j not in used), -1)
+            i = next((j for (j, pe) in enumerate(scene.parts) if pe.part == pr.part and j not in used), -1)
         if i >= 0:
             used.add(i)
         pid_scene[pr.id] = i
         pose = 'standing' if pr.id in standing_bases else 'lying'
         parts.append({'id': pr.id, 'part': pr.part, 'spawn': {'xy': list(_SLOTS[k]), 'jitter': [0.001, 0.001], 'yaw_jitter_deg': 0, 'pose': pose}})
-    clutter, cl_scene = ([], {})
-    for j, pe in enumerate(scene.parts):
+    (clutter, cl_scene) = ([], {})
+    for (j, pe) in enumerate(scene.parts):
         if j in used:
             continue
         if _kind(pe.part) == 'bolt' and len(parts) < 4:
@@ -233,7 +233,7 @@ def build_task_json(spec, scene) -> tuple[dict, dict[str, int], dict[str, int]]:
         elif _kind(pe.part) != 'bolt' and len(clutter) < 4:
             cl_scene[f'clutter{len(clutter)}'] = j
             clutter.append({'part': pe.part})
-    goals = [{k: v for k, v in (('part', g.part), ('seat', g.seat), ('on', g.on), ('pose', g.pose)) if v} for g in spec.goals]
+    goals = [{k: v for (k, v) in (('part', g.part), ('seat', g.seat), ('on', g.on), ('pose', g.pose)) if v} for g in spec.goals]
     js = {'task_id': 'twin', 'kind': 'tabletop', 'visibility': 'public', 'instruction': 'twin', 'parts': parts, 'goals': goals, 'ordered': bool(spec.ordered), 'clutter': clutter}
     return (js, pid_scene, cl_scene)
 _BUILT: dict[str, object] = {}
@@ -242,7 +242,7 @@ class _NoRooms:
 
     def __enter__(self):
         import rc_engine.tasks.tabletop as T
-        self.T, self.orig = (T, T._build)
+        (self.T, self.orig) = (T, T._build)
         T._build = lambda task, clutter=(), with_rooms=True: self.orig(task, clutter, with_rooms=False)
 
     def __exit__(self, *exc):
@@ -265,7 +265,7 @@ def _twin_sim(js: dict):
     return sim
 
 def from_estimate(spec, scene, settle: int=40) -> Twin:
-    js, pid_scene, cl_scene = build_task_json(spec, scene)
+    (js, pid_scene, cl_scene) = build_task_json(spec, scene)
     sim = _twin_sim(js)
     sim.obs = sim.env.reset(0, {'profile': 'nominal'})
     env = sim.env
@@ -273,7 +273,7 @@ def from_estimate(spec, scene, settle: int=40) -> Twin:
     tw.task_json = js
     tw.set_fixture(float(scene.fixture_xy[0]), float(scene.fixture_xy[1]), float(scene.fixture_yaw))
     d = env.data
-    for pid, j in pid_scene.items():
+    for (pid, j) in pid_scene.items():
         if j < 0:
             continue
         pe = scene.parts[j]
@@ -282,7 +282,7 @@ def from_estimate(spec, scene, settle: int=40) -> Twin:
     for name in env.part_qpos:
         if name.startswith('clutter') and name not in cl_scene:
             pass
-    for name, j in cl_scene.items():
+    for (name, j) in cl_scene.items():
         pe = scene.parts[j]
         env._set_part(d, name, np.asarray(pe.pos, float), np.asarray(pe.quat, float))
     env.active_clutter = tuple(sorted(cl_scene, key=lambda n: int(n[len('clutter'):])))
@@ -299,9 +299,9 @@ def from_estimate(spec, scene, settle: int=40) -> Twin:
     env.q_cmd = np.array(d.qpos[:6], float)
     env.step_count = 0
     sim.obs = env._obs()
-    tw.pid_scene, tw.cl_scene = (pid_scene, cl_scene)
+    (tw.pid_scene, tw.cl_scene) = (pid_scene, cl_scene)
     names = [''] * len(scene.parts)
-    for n, j in list(pid_scene.items()) + list(cl_scene.items()):
+    for (n, j) in list(pid_scene.items()) + list(cl_scene.items()):
         if j >= 0:
             names[j] = n
     tw.scene_names = names

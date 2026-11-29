@@ -13,19 +13,19 @@ CAMERA_AWARE = True
 
 def _to_fixture(sim, pts):
     fx = sim.env.fixture_pose
-    c, s = (math.cos(fx.yaw), math.sin(fx.yaw))
+    (c, s) = (math.cos(fx.yaw), math.sin(fx.yaw))
     d = np.asarray(pts, float) - np.array([fx.x, fx.y, 0.0])
     return np.column_stack([c * d[:, 0] + s * d[:, 1], -s * d[:, 0] + c * d[:, 1], d[:, 2]])
 
 def _box_dist(local, box):
-    lo, hi = box
+    (lo, hi) = box
     q = np.maximum(np.maximum(lo - local, local - hi), 0.0)
     return np.linalg.norm(q, axis=1)
 
 def _housing_corners(sim):
-    m, d = (sim.model, sim.data)
+    (m, d) = (sim.model, sim.data)
     g = m.geom('wrist_camera_visual').id
-    c, R, h = (d.geom_xpos[g], d.geom_xmat[g].reshape(3, 3), m.geom_size[g])
+    (c, R, h) = (d.geom_xpos[g], d.geom_xmat[g].reshape(3, 3), m.geom_size[g])
     signs = np.array([[sx, sy, sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)], float)
     return c + signs * h @ R.T
 
@@ -45,7 +45,7 @@ def _hull(pts):
 
     def cross(o, a, b):
         return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-    lower, upper = ([], [])
+    (lower, upper) = ([], [])
     for p in pts:
         while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
             lower.pop()
@@ -57,11 +57,11 @@ def _hull(pts):
     return lower[:-1] + upper[:-1]
 
 def _clip(poly, x0, y0, x1, y1):
-    for axis, bound, keep_ge in ((0, x0, True), (0, x1, False), (1, y0, True), (1, y1, False)):
+    for (axis, bound, keep_ge) in ((0, x0, True), (0, x1, False), (1, y0, True), (1, y1, False)):
         out = []
         n = len(poly)
         for i in range(n):
-            p, q = (poly[i], poly[(i + 1) % n])
+            (p, q) = (poly[i], poly[(i + 1) % n])
             pin = p[axis] >= bound if keep_ge else p[axis] <= bound
             qin = q[axis] >= bound if keep_ge else q[axis] <= bound
             if pin:
@@ -75,16 +75,16 @@ def _clip(poly, x0, y0, x1, y1):
     return poly
 
 def _area(poly):
-    return 0.5 * abs(sum((p[0] * q[1] - q[0] * p[1] for p, q in zip(poly, poly[1:] + poly[:1]))))
+    return 0.5 * abs(sum((p[0] * q[1] - q[0] * p[1] for (p, q) in zip(poly, poly[1:] + poly[:1]))))
 
 def coverage(sim, width: int=640, height: int=360) -> float:
-    m, d = (sim.model, sim.data)
+    (m, d) = (sim.model, sim.data)
     cam = m.camera('wrist').id
-    c, R = (d.cam_xpos[cam], d.cam_xmat[cam].reshape(3, 3))
+    (c, R) = (d.cam_xpos[cam], d.cam_xmat[cam].reshape(3, 3))
     f = 0.5 * height / math.tan(math.radians(0.5 * float(m.cam_fovy[cam])))
     fx = sim.env.fixture_pose
-    cy, sy = (math.cos(fx.yaw), math.sin(fx.yaw))
-    lo, hi = BLOCK
+    (cy, sy) = (math.cos(fx.yaw), math.sin(fx.yaw))
+    (lo, hi) = BLOCK
     corners = []
     for x in (lo[0], hi[0]):
         for y in (lo[1], hi[1]):
@@ -103,14 +103,14 @@ VIEW_G = np.array([0.3827, 0.0, 0.9239])
 
 def facing_at(sim, p, R) -> float:
     fx = sim.env.fixture_pose
-    c, s = (math.cos(fx.yaw), math.sin(fx.yaw))
-    lo, hi = BLOCK
-    bx, by = (0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]))
+    (c, s) = (math.cos(fx.yaw), math.sin(fx.yaw))
+    (lo, hi) = BLOCK
+    (bx, by) = (0.5 * (lo[0] + hi[0]), 0.5 * (lo[1] + hi[1]))
     block = np.array([fx.x + c * bx - s * by, fx.y + s * bx + c * by])
     cam = np.asarray(p, float) + np.asarray(R, float) @ CAM_G
     v = (np.asarray(R, float) @ VIEW_G)[:2]
     to = block - cam[:2]
-    nv, nt = (np.linalg.norm(v), np.linalg.norm(to))
+    (nv, nt) = (np.linalg.norm(v), np.linalg.norm(to))
     if nv < 1e-06 or nt < 1e-06:
         return 0.0
     return float(v @ to / (nv * nt)) * float(nv)

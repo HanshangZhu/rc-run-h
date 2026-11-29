@@ -63,7 +63,7 @@ class Segmenter:
 
     def __call__(self, imgs_rgb: list[np.ndarray], scale: float=1.0, probs: bool=False):
         import cv2
-        h, w = imgs_rgb[0].shape[:2]
+        (h, w) = imgs_rgb[0].shape[:2]
         if scale != 1.0:
             imgs_rgb = [cv2.resize(im, (int(w * scale) // 16 * 16, int(h * scale) // 4 * 4), interpolation=cv2.INTER_AREA) for im in imgs_rgb]
         with self.torch.inference_mode():

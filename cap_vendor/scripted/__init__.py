@@ -19,7 +19,7 @@ class ComposedExpert(PhaseExpert):
 
     def __init__(self, sim, goals=None, *, park: bool=True, first_index: int=0):
         self._goals = list(sim.goals) if goals is None else list(goals)
-        self._park, self._first = (park, first_index)
+        (self._park, self._first) = (park, first_index)
         super().__init__(sim)
 
     def plan(self, sim):
@@ -29,17 +29,17 @@ class ComposedExpert(PhaseExpert):
         self.labels = {g.part: start_state(sim, g.part) for g in goals}
         phases = []
         self.skills = []
-        for k, (goal, form) in enumerate(zip(goals, self.forms)):
+        for (k, (goal, form)) in enumerate(zip(goals, self.forms)):
             prefix = f'g{self._first + k}:'
             if self.two_part and form in ('sort', 'stand'):
                 from .skills_tray import sort_phases, stand_phases
-                ph, reo = (sort_phases if form == 'sort' else stand_phases)(self, sim, goal, prefix)
+                (ph, reo) = (sort_phases if form == 'sort' else stand_phases)(self, sim, goal, prefix)
                 self.skills.append((reo, None))
                 phases += ph
                 continue
             if self.two_part and form == 'washer_on_bolt':
                 from .skills_stack import washer_on_bolt_phases
-                ph, reo = washer_on_bolt_phases(self, sim, goal, prefix)
+                (ph, reo) = washer_on_bolt_phases(self, sim, goal, prefix)
                 self.skills.append((reo, None))
                 phases += ph
                 continue
@@ -69,7 +69,7 @@ class _Recover(PhaseExpert):
     STUCK_DIST = 0.06
 
     def __init__(self, sim, reason: str, part: str | None=None):
-        self.reason, self.part, self._sim = (reason, part, sim)
+        (self.reason, self.part, self._sim) = (reason, part, sim)
         super().__init__(sim)
 
     def _advance(self) -> None:
@@ -84,7 +84,7 @@ class _Recover(PhaseExpert):
             stuck = False
             if self.part is not None:
                 from .pick import lowest_z
-                p, R = self.kin.fk(np.array(s.data.qpos[:6], float))
+                (p, R) = self.kin.fk(np.array(s.data.qpos[:6], float))
                 pinch = p + 0.125 * R[:, 2]
                 pos = np.asarray(s.part_pose(self.part)[0], float)
                 stuck = bool(np.linalg.norm(pos - pinch) < self.STUCK_DIST and lowest_z(s, self.part) > 0.03)
@@ -99,7 +99,7 @@ class _Recover(PhaseExpert):
 
         def rise(s):
             if '_rise' not in self.__dict__:
-                p, R = self.kin.fk(np.array(s.env.target, float))
+                (p, R) = self.kin.fk(np.array(s.env.target, float))
                 self._rise = (np.array([p[0], p[1], max(p[2] + 0.05, LIFT_Z)]), R)
             return self._rise
 
@@ -110,7 +110,7 @@ class _Recover(PhaseExpert):
             if not self._part_stuck(s):
                 return here(s)
             if '_lower' not in self.__dict__:
-                p, R = self.kin.fk(np.array(s.env.target, float))
+                (p, R) = self.kin.fk(np.array(s.env.target, float))
                 self._lower = (p - np.array([0.0, 0.0, max(0.0, lowest_z(s, self.part) - 0.004)]), R)
             return self._lower
 
@@ -118,7 +118,7 @@ class _Recover(PhaseExpert):
             if not self._part_stuck(s):
                 return here(s)
             if '_wipe' not in self.__dict__:
-                p, R = self._lower
+                (p, R) = self._lower
                 self._wipe = (p + 0.08 * R[:, 0], R)
             return self._wipe
 
@@ -126,7 +126,7 @@ class _Recover(PhaseExpert):
             if not self._part_stuck(s):
                 return here(s)
             if '_rise2' not in self.__dict__:
-                p, R = self._wipe
+                (p, R) = self._wipe
                 self._rise2 = (np.array([p[0], p[1], LIFT_Z]), R)
             return self._rise2
         P = f'recover:{self.reason}:'
@@ -139,7 +139,7 @@ class SequenceExpert:
     def __init__(self, sim):
         self.goals = list(sim.goals)
         self.forms = [goal_form(sim, g) for g in self.goals]
-        for g, f in zip(self.goals, self.forms):
+        for (g, f) in zip(self.goals, self.forms):
             if f == 'stack':
                 raise NotImplementedError(f'goal {g!r}: stacks are not supported yet')
             if f in ('hole_vertical', 'hex_pocket', 'bolt_through_washer'):
@@ -159,7 +159,7 @@ class SequenceExpert:
         self._next(sim)
 
     def _build(self, sim, k):
-        goal, form = (self.goals[k], self.forms[k])
+        (goal, form) = (self.goals[k], self.forms[k])
         if form in ('sort', 'stand', 'washer_on_bolt'):
             return ComposedExpert(sim, [goal], park=False, first_index=k)
         if form == 'bolt_through_washer':
@@ -186,8 +186,8 @@ class SequenceExpert:
         if not self._holding():
             self._hold_ref = None
             return None
-        p, R = self._kin.fk(np.array(sim.data.qpos[:6], float))
-        pos, _ = sim.part_pose(goal.part)
+        (p, R) = self._kin.fk(np.array(sim.data.qpos[:6], float))
+        (pos, _) = sim.part_pose(goal.part)
         rel = R.T @ (pos - p)
         if self._hold_ref is None:
             self._hold_ref = rel
@@ -230,7 +230,7 @@ class SequenceExpert:
         elif self.k == len(self.goals):
             self.sub = _ParkOnly(sim)
         else:
-            self.sub, self.done = (None, True)
+            (self.sub, self.done) = (None, True)
 
     @property
     def phase(self) -> str:

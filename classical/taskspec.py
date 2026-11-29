@@ -24,7 +24,7 @@ def length_of(pid: str) -> float:
     return p.get('L', size_of(pid))
 
 def canonical_seat(pid: str) -> str:
-    for sid, s in SEATS.items():
+    for (sid, s) in SEATS.items():
         if s.get('part') == pid:
             return sid
     return ''
@@ -34,7 +34,7 @@ def washer_covers(washer: str, hole: str) -> bool:
     return PARTS[washer]['od'] > s['size'] + 2 * s['chamfer']
 
 def washer_fits_bolt(washer: str, bolt: str) -> bool:
-    w, b = (PARTS[washer], PARTS[bolt])
+    (w, b) = (PARTS[washer], PARTS[bolt])
     return b['d'] < w['hole'] < b['af']
 
 def fits_seat(pid: str, seat: str) -> bool:
@@ -56,7 +56,7 @@ _NOUN_RE = '|'.join(sorted(KIND_NOUN, key=len, reverse=True))
 PLURAL_NOUNS = {k for k in KIND_NOUN if k.endswith('s') and k not in ('bolts',) or k == 'bolts'} - {'hardware'}
 SEAT_NOUN_RE = 'hex pockets?|pockets?|holes?|trays?|box(?:es)?'
 _REPL = [('[’‘`]', "'"), ('[“”]', '"'), ('\\s+', ' '), ('\\bhexagonal\\b|\\bhex-shaped\\b|\\bhexagon-shaped\\b|\\bsix-sided\\b|\\bhexagon\\b', 'hex'), ('\\bmillimet(?:re|er)s?\\b|\\bmm\\b', 'mm'), ('(\\d)\\s*-?\\s*mm\\b', '\\1 mm'), ('\\bm\\s*(\\d{2})\\s*[x×]\\s*(\\d{2,3})\\b', 'm\\1x\\2'), ('\\bm\\s+(\\d{2})\\b', 'm\\1'), ('\\b(\\d{2})\\s*[x×]\\s*(\\d{2,3})\\b', 'm\\1x\\2'), ('\\bheads?[- ]up\\b', 'head-up'), ('\\bheads?[- ]down\\b', 'head-down'), ('\\bhead[- ]first\\b', 'head-first'), ('\\b(?:middle|medium|mid)[- ]?siz(?:ed|e)\\b', 'middle-sized'), ('\\bmidsize[d]?\\b', 'middle-sized'), ('\\bsecond[- ](largest|biggest)\\b', 'second-largest'), ('\\bsecond[- ](smallest)\\b', 'second-smallest'), ('\\bleft[- ]hand(?: side)?\\b', 'left'), ('\\bright[- ]hand(?: side)?\\b', 'right'), ('\\bcent(?:re|er)\\b', 'middle'), ('\\b(?:sockets?|recess(?:es)?|slots?|cavit(?:y|ies)|cut-?outs?|nests?|pits?)\\b', 'pocket'), ('\\bhex (?:holes?|openings?)\\b', 'hex pocket'), ('\\bhex-pocket\\b', 'hex pocket'), ('\\b(?:bores?|bore holes?|boreholes?|openings?|round holes?)\\b', 'hole'), ('\\b(?:bins?|baskets?|troughs?|containers?|receptacles?|dish(?:es)?|catch tray|tray area|trays)\\b', 'tray'), ('\\b(?:jig|holder)\\b', 'fixture'), ('\\bcap screws?\\b|\\bmachine screws?\\b|\\bhex bolts?\\b|\\bmachine bolts?\\b', 'bolt'), ('\\bhex nuts?\\b', 'nut'), ('\\bflat washers?\\b|\\bplain washers?\\b', 'washer'), ("\\b(?:the )?robot(?:'s)? (?:arm|base)\\b|\\bthe (?:arm|gripper)\\b|\\bthe base of the robot\\b", 'the robot'), ("\\b(?:the )?(?:fixture|box|block)'s (?:face|side|front face|wall)\\b", 'the fixture'), (f'\\b({_SIZE_RE}) (?:one )?of (?:the |these |those |all )?(?:(?:two|three|four|\\d) )?({_NOUN_RE}|hex pockets?|pockets?|holes?)\\b', '\\1 \\2'), (f'\\b({_SIZE_RE}) of (?:the |these |those )?(?:two|three|four|\\d)\\b', '\\1 one'), (f'\\b(bolt|nut|washer|part|piece|one) (?:that|which) (?:is|looks) (?:the )?({_SIZE_RE})(?: one)?\\b', '\\2 \\1')]
-_REPL = [(re.compile(a), b) for a, b in _REPL]
+_REPL = [(re.compile(a), b) for (a, b) in _REPL]
 
 def _singular(noun: str) -> str:
     if noun.startswith('hex pocket'):
@@ -76,7 +76,7 @@ def _edit1(a: str, b: str) -> bool:
             return True
         return len(diff) == 2 and diff[1] == diff[0] + 1 and (a[diff[0]] == b[diff[1]]) and (a[diff[1]] == b[diff[0]])
     if len(a) > len(b):
-        a, b = (b, a)
+        (a, b) = (b, a)
     for i in range(len(b)):
         if b[:i] + b[i + 1:] == a:
             return True
@@ -100,9 +100,9 @@ _LAST_TYPOS: list[str] = []
 
 def normalise(text: str) -> str:
     t = ' ' + text.strip().lower() + ' '
-    t, typos = fix_typos(t)
+    (t, typos) = fix_typos(t)
     _LAST_TYPOS[:] = typos
-    for rx, rep in _REPL:
+    for (rx, rep) in _REPL:
         t = rx.sub(rep, t)
     t = re.sub(f'\\b(the (?:{_SIZE_RE})) (bolt|nut|washer|hole|pocket|hex pocket)s\\b', '\\1 \\2', t)
     return re.sub('\\s+', ' ', t).strip()
@@ -180,7 +180,7 @@ def _apply_desig(m: Mention, d: str) -> None:
     d = d.strip()
     mm_ = re.match('m(\\d{2})x(\\d{2,3})', d)
     if mm_:
-        m.msize, m.mlen = (int(mm_.group(1)), int(mm_.group(2)))
+        (m.msize, m.mlen) = (int(mm_.group(1)), int(mm_.group(2)))
         return
     mm_ = re.match('m(\\d{2})$', d)
     if mm_:
@@ -208,8 +208,8 @@ def _state_word(st: str, tail: str) -> str:
 def find_part_mentions(text: str, masked: list[tuple[int, int]]) -> list[Mention]:
     out: list[Mention] = []
     for mt in _PART_RE.finditer(text):
-        s, e = (mt.start('noun'), mt.end('noun'))
-        if any((a <= s < b for a, b in masked)):
+        (s, e) = (mt.start('noun'), mt.end('noun'))
+        if any((a <= s < b for (a, b) in masked)):
             continue
         noun = mt.group('noun')
         det = (mt.group('det') or '').strip()
@@ -232,19 +232,19 @@ def find_part_mentions(text: str, masked: list[tuple[int, int]]) -> list[Mention
             if re.match('m\\d{2}|\\d', w):
                 _apply_desig(m, w)
                 continue
-            sz, bl = _size_word(w)
+            (sz, bl) = _size_word(w)
             if sz and (not m.size):
-                m.size, m.by_length = (sz, bl)
+                (m.size, m.by_length) = (sz, bl)
                 if w == 'middle' and False:
                     pass
             elif w in ('other', 'remaining', 'second', 'last'):
                 m.other = True
             elif w in ('standing', 'upright'):
-                m.state, m.state_rel = ('standing', True)
+                (m.state, m.state_rel) = ('standing', True)
             elif w in ('lying', 'flat', 'fallen', 'toppled'):
-                m.state, m.state_rel = ('lying', True)
+                (m.state, m.state_rel) = ('lying', True)
             elif w in ('leaning', 'tilted', 'propped'):
-                m.state, m.state_rel = ('leaning', True)
+                (m.state, m.state_rel) = ('leaning', True)
             elif w in ('nearer', 'nearest', 'closer', 'closest', 'near'):
                 m.pos = ('near', '')
             elif w in ('farther', 'farthest', 'further', 'furthest', 'far'):
@@ -294,7 +294,7 @@ def find_part_mentions(text: str, masked: list[tuple[int, int]]) -> list[Mention
             if pm:
                 adj = pm.group('adj') or pm.group('adj2')
                 feat = pm.group('feat') or pm.group('feat2')
-                sz, bl = _size_word(adj)
+                (sz, bl) = _size_word(adj)
                 m.size = sz
                 m.by_length = bl or (feat in ('shank', 'length') and adj in LENGTH_WORDS)
                 end += pm.end()
@@ -330,7 +330,7 @@ def find_part_mentions(text: str, masked: list[tuple[int, int]]) -> list[Mention
         out.append(m)
     for mt in _BARE_DESIG.finditer(text):
         s = mt.start()
-        if any((a <= s < b for a, b in masked)) or any((o.start <= s < o.end for o in out)):
+        if any((a <= s < b for (a, b) in masked)) or any((o.start <= s < o.end for o in out)):
             continue
         m = Mention(None, s, mt.end(), mt.group(0))
         _apply_desig(m, mt.group('d'))
@@ -348,7 +348,7 @@ def find_seat_mentions(text: str, masked: list[tuple[int, int]]) -> list[SeatMen
     out: list[SeatMention] = []
     for mt in _SEAT_RE.finditer(text):
         s = mt.start('noun')
-        if any((a <= s < b for a, b in masked)):
+        if any((a <= s < b for (a, b) in masked)):
             continue
         noun = _singular(mt.group('noun'))
         det = (mt.group('det') or '').strip()
@@ -379,7 +379,7 @@ def find_seat_mentions(text: str, masked: list[tuple[int, int]]) -> list[SeatMen
             elif w in ('farthest', 'furthest', 'farther'):
                 sm.note = 'pos:far'
             else:
-                sz, _ = _size_word(w)
+                (sz, _) = _size_word(w)
                 if sz:
                     sm.note = 'size:' + sz + (':mid-word' if w == 'middle' else '')
         end = mt.end('noun')
@@ -396,7 +396,7 @@ def find_seat_mentions(text: str, masked: list[tuple[int, int]]) -> list[SeatMen
                 if pm.group('n') or 'middle-sized' in pm.group(0) or w in ('medium', 'middle', 'intermediate', 'middling', 'average', 'middle-sized', 'middle one', 'medium one'):
                     sm.note = 'size:middle'
                 else:
-                    sz, _ = _size_word({'tiniest': 'smallest', 'widest': 'largest', 'narrowest': 'smallest'}.get(w, w))
+                    (sz, _) = _size_word({'tiniest': 'smallest', 'widest': 'largest', 'narrowest': 'smallest'}.get(w, w))
                     sm.note = 'size:' + sz if sz else sm.note
                 sm.generic = False
                 end += pm.end()
@@ -456,7 +456,7 @@ def split_clauses(norm: str) -> list[Clause]:
     sents = [s.strip() for s in re.split('[.;!?:]+(?:\\s|$)', norm) if s.strip()]
     clauses: list[Clause] = []
     key = 0.0
-    for si, sent in enumerate(sents):
+    for (si, sent) in enumerate(sents):
         lead = re.match('^(first(?:ly)?|to (?:start|begin) with|lastly|finally|last)\\b', sent)
         lead_bucket = (0 if lead.group(1).startswith(('first', 'to')) else 2) if lead else 1
         sent = re.sub('^(?:now|please|also|next|first(?:ly)?|finally|lastly|to (?:start|begin|finish)|start by|begin by|then)\\s*,?\\s*', lambda m: m.group(0) if m.group(0).startswith(('then',)) else '', sent)
@@ -467,15 +467,15 @@ def split_clauses(norm: str) -> list[Clause]:
         wm_ = re.match('^with (?=(?:the|a|an) [^,]*\\b(?:lying|sitting|standing|placed|laid|set|seated|resting|in|over|on)\\b[^,]*\\b(?:hole|pocket|tray|bolt)\\b[^,]*,)', sent)
         if hm and ',' in sent:
             head_conn = 'after' if not hm.group(1).startswith('before') else 'before'
-            head, rest = sent[hm.end():].split(',', 1)
+            (head, rest) = sent[hm.end():].split(',', 1)
             parts.append((head_conn + '-head', head.strip()))
             sent = rest.strip()
         elif wm_:
-            head, rest = sent[wm_.end():].split(',', 1)
+            (head, rest) = sent[wm_.end():].split(',', 1)
             parts.append(('after-head', head.strip()))
             sent = rest.strip()
         elif sm_ and re.search(',| and ', sent[sm_.end():]):
-            head, rest = re.split(',| and ', sent[sm_.end():], maxsplit=1)
+            (head, rest) = re.split(',| and ', sent[sm_.end():], maxsplit=1)
             parts.append(('start', head.strip()))
             sent = rest.strip()
         pos = 0
@@ -489,17 +489,17 @@ def split_clauses(norm: str) -> list[Clause]:
             pos = cm.end()
         segs.append((conn, sent[pos:].strip(' ,')))
         segs2: list[tuple[str, str]] = []
-        for c, seg in segs:
+        for (c, seg) in segs:
             bits = re.split(',\\s+(?=(?:the|a|an) (?:[a-z0-9-]+ ){0,3}(?:bolt|nut|washer|screw|ring)s?\\b[^,]*\\b(?:tray|hole|pocket|box)\\b)', seg)
             if len(bits) > 1 and re.search('\\b(?:tray|hole|pocket|box)\\b', bits[0]):
                 segs2.append((c, bits[0]))
                 segs2.extend((('and', b) for b in bits[1:]))
             else:
                 segs2.append((c, seg))
-        segs = [(c, g) for c, g in segs2 if re.search('[a-z]{3,}', g) and re.sub('\\b(?:only|also|too|as well|please|then|now|just)\\b', '', g).strip(' ,')]
+        segs = [(c, g) for (c, g) in segs2 if re.search('[a-z]{3,}', g) and re.sub('\\b(?:only|also|too|as well|please|then|now|just)\\b', '', g).strip(' ,')]
         parts.extend(segs)
         sent_clauses: list[Clause] = []
-        for c, seg in parts:
+        for (c, seg) in parts:
             if not seg:
                 continue
             if c.endswith('-head') or c == 'start':
@@ -516,7 +516,7 @@ def split_clauses(norm: str) -> list[Clause]:
                 c = 'and' if c != 'but' else 'but'
             sent_clauses.append(Clause(seg, c, si))
         order = list(range(len(sent_clauses)))
-        for i, cl in enumerate(sent_clauses):
+        for (i, cl) in enumerate(sent_clauses):
             if cl.conn == 'after' and i > 0 and _has_content(cl.text):
                 j = order.index(i)
                 order.pop(j)
@@ -532,13 +532,13 @@ def split_clauses(norm: str) -> list[Clause]:
         buckets = [1] * len(sent_clauses)
         group: list[int] = []
         groups: list[list[int]] = []
-        for i, cl in enumerate(sent_clauses):
+        for (i, cl) in enumerate(sent_clauses):
             if i > 0 and cl.conn not in ('and', '', 'but'):
                 groups.append(group)
                 group = []
             group.append(i)
         groups.append(group)
-        for gi, grp in enumerate(groups):
+        for (gi, grp) in enumerate(groups):
             own = {}
             for i in grp:
                 tx = re.sub('head-first|next to', '', sent_clauses[i].text)
@@ -551,11 +551,11 @@ def split_clauses(norm: str) -> list[Clause]:
             group_b = lead_bucket if gi == 0 and lead_bucket != 1 else next(iter(set(own.values()))) if len(set(own.values())) == 1 else 1
             for i in grp:
                 buckets[i] = own.get(i, group_b)
-        for rank, i in enumerate(order):
+        for (rank, i) in enumerate(order):
             sent_clauses[i].exec_key = key + rank + 10000.0 * buckets[i]
         key += len(sent_clauses) + 1
         clauses.extend(sent_clauses)
-    for i, c in enumerate(clauses):
+    for (i, c) in enumerate(clauses):
         c.idx = i
     return clauses
 
@@ -592,7 +592,7 @@ class Frame:
 
 def _mask(text: str, spans: list[tuple[int, int]]) -> str:
     chars = list(text)
-    for a, b in spans:
+    for (a, b) in spans:
         for i in range(a, min(b, len(chars))):
             chars[i] = '_'
     return ''.join(chars)
@@ -601,9 +601,9 @@ def analyse_clause(cl: Clause) -> Frame:
     t = cl.text
     parts0 = find_part_mentions(t, [])
     part_spans = [(m.start, m.end) for m in parts0]
-    seats = find_seat_mentions(t, [(a, b) for a, b in part_spans])
+    seats = find_seat_mentions(t, [(a, b) for (a, b) in part_spans])
     owner_spans = [(s.owner.start, s.owner.end) for s in seats if s.owner]
-    parts = [m for m in parts0 if not any((a <= m.start < b for a, b in owner_spans))]
+    parts = [m for m in parts0 if not any((a <= m.start < b for (a, b) in owner_spans))]
     residual = _mask(t, [(m.start, m.end) for m in parts] + [(s.start, s.end) for s in seats] + owner_spans)
     fr = Frame(cl, parts, seats, residual)
     vm = _VERB_RE.search(residual)
@@ -717,7 +717,7 @@ def build_goals(frames: list[Frame], notes: list[str]) -> tuple[list[SymGoal], l
             if g.part is m:
                 return g
         return None
-    for i, fr in enumerate(frames):
+    for (i, fr) in enumerate(frames):
         for m in fr.parts:
             mentions.append(m)
         for s in fr.seats:
@@ -745,7 +745,7 @@ def build_goals(frames: list[Frame], notes: list[str]) -> tuple[list[SymGoal], l
         if moved is None and fr.plural_all is False and (fr.moved is None):
             if seat is not None:
                 if pending and pending[-1][0].clause.sent == fr.clause.sent and (seat.kind != 'box'):
-                    pf, pm = pending.pop()
+                    (pf, pm) = pending.pop()
                     g = SymGoal(pm, seat, exec_key=fr.clause.exec_key, clause=fr.clause.idx)
                     g.stand = pf.stand or fr.stand
                     goals.append(g)
@@ -785,7 +785,7 @@ def build_goals(frames: list[Frame], notes: list[str]) -> tuple[list[SymGoal], l
                 g = existing
             else:
                 g = SymGoal(moved, seat, on, on_kind, fr.stand, fr.clause.exec_key, fr.clause.idx)
-                for pf, pm in list(pending):
+                for (pf, pm) in list(pending):
                     if pm is moved:
                         g.stand = g.stand or pf.stand
                         g.exec_key = min(g.exec_key, pf.clause.exec_key) if False else g.exec_key
@@ -818,7 +818,7 @@ def build_goals(frames: list[Frame], notes: list[str]) -> tuple[list[SymGoal], l
                 last_by_kind[m.kind] = m
         if fr.moved_is_pronoun and moved is not None and moved.kind:
             last_by_kind[moved.kind] = moved
-    for pf, pm in pending:
+    for (pf, pm) in pending:
         if goal_for(pm) is not None:
             continue
         if pf.verb in ('seat', 'seating', 'insert', 'inserting', 'slot', 'plug', 'mount') and pm.kind in ('bolt', 'nut'):
@@ -855,7 +855,7 @@ class Entity:
 def _compatible(a: Mention, b: Mention) -> bool:
     if a.kind != b.kind and a.kind is not None and (b.kind is not None):
         return False
-    sa, sb = (a.signature()[1:], b.signature()[1:])
+    (sa, sb) = (a.signature()[1:], b.signature()[1:])
     return sa == sb
 
 def corefer(mentions: list[Mention]) -> list[Entity]:
@@ -893,17 +893,17 @@ class SceneView:
             self.state = [getattr(p, 'start', '') or '' for p in scene.parts]
             self.in_seat = [getattr(p, 'in_seat', '') or '' for p in scene.parts]
             self.conf = [float(getattr(p, 'conf', 1.0)) for p in scene.parts]
-            fx, fy = (float(scene.fixture_xy[0]), float(scene.fixture_xy[1]))
+            (fx, fy) = (float(scene.fixture_xy[0]), float(scene.fixture_xy[1]))
             self.fixture = (fx, fy, float(scene.fixture_yaw))
         else:
-            self.parts, self.xy, self.state, self.in_seat, self.conf = ([], [], [], [], [])
+            (self.parts, self.xy, self.state, self.in_seat, self.conf) = ([], [], [], [], [])
             self.fixture = (FIXTURE_NOMINAL[0], FIXTURE_NOMINAL[1], math.radians(FIXTURE_NOMINAL[2]))
         self.moved = None
 
     def seat_world(self, sid: str) -> tuple[float, float]:
-        x, y, yaw = self.fixture
-        lx, ly = (v * 0.001 for v in SEATS[sid]['xy'])
-        c, s = (math.cos(yaw), math.sin(yaw))
+        (x, y, yaw) = self.fixture
+        (lx, ly) = (v * 0.001 for v in SEATS[sid]['xy'])
+        (c, s) = (math.cos(yaw), math.sin(yaw))
         return (x + c * lx - s * ly, y + s * lx + c * ly)
 
     def ref_xy(self, ref: str) -> tuple[float, float]:
@@ -936,7 +936,7 @@ def _desig_match(m: Mention, pid: str) -> bool | None:
 
 def _desig_any(m: Mention, kind: str) -> bool:
     v = m.mm
-    for pid, p in PARTS.items():
+    for (pid, p) in PARTS.items():
         if p['kind'] != kind:
             continue
         if p['m'] == v or (kind == 'bolt' and v in (p.get('d'), p.get('L'))):
@@ -973,7 +973,7 @@ class Grounder:
 
     def pool(self, kind: str | None) -> list:
         if self.has_scene:
-            return [i for i, p in enumerate(self.v.parts) if kind is None or kind_of(p) == kind]
+            return [i for (i, p) in enumerate(self.v.parts) if kind is None or kind_of(p) == kind]
         return [p for p in PARTS if kind is None or kind_of(p) == kind]
 
     def pid(self, c) -> str:
@@ -987,6 +987,10 @@ class Grounder:
         if mv is None or not self.has_scene or (not 0 <= c < len(mv)) or (mv[c] is None) or math.isnan(mv[c]):
             return None
         return float(mv[c])
+
+    def _moving(self, c, on: bool) -> bool:
+        v = self._mv(c) if on else None
+        return v is not None and v >= self.MOVED_MIN
 
     def _moved_first(self, cands: list) -> list:
         known = sorted(((self._mv(c), c) for c in cands if self._mv(c) is not None), key=lambda t: -t[0])
@@ -1003,7 +1007,7 @@ class Grounder:
             kinds = {kind_of(h) for h in hint}
             if len(kinds) == 1:
                 cands = self.pool(kinds.pop())
-        conf, why = (1.0, [])
+        (conf, why) = (1.0, [])
         if not cands and self.has_scene:
             kit = Grounder(SceneView(None), self.notes)
             kit.resolve(ent, set(), hint)
@@ -1013,7 +1017,7 @@ class Grounder:
             ent.instance = -1
             return
         if not cands:
-            ent.conf, ent.why = (0.2, f"no {kind or 'part'} seen for '{m.text}'")
+            (ent.conf, ent.why) = (0.2, f"no {kind or 'part'} seen for '{m.text}'")
             if hint:
                 ent.part = hint[0]
             else:
@@ -1022,8 +1026,8 @@ class Grounder:
         moved_on = goal and self.has_scene and (self.v.moved is not None)
         if moved_on and len(cands) > 1:
             mvs = [self._mv(c) for c in cands]
-            if any((v is not None and v >= self.MOVED_MIN and (c not in taken) for c, v in zip(cands, mvs))):
-                keep = [c for c, v in zip(cands, mvs) if v is None or v > self.MOVED_STATIC]
+            if any((v is not None and v >= self.MOVED_MIN and (c not in taken) for (c, v) in zip(cands, mvs))):
+                keep = [c for (c, v) in zip(cands, mvs) if v is None or v > self.MOVED_STATIC]
                 if keep and len(keep) < len(cands):
                     why.append(f"'{m.text}': goal views: {len(cands) - len(keep)} {kind or 'part'}(s) stay put")
                     cands = keep
@@ -1034,7 +1038,7 @@ class Grounder:
             if dm:
                 cands = dm
             else:
-                conf, why = (0.5, [f"no part matches the size in '{m.text}'"])
+                (conf, why) = (0.5, [f"no part matches the size in '{m.text}'"])
         if m.other or any((x.other for x in ent.mentions)):
             free = [c for c in cands if c not in taken]
             if free:
@@ -1063,7 +1067,7 @@ class Grounder:
         if free:
             cands = free
         if self.has_scene and len(cands) > 1:
-            sure = [c for c in cands if self.v.conf[c] >= 0.5]
+            sure = [c for c in cands if self.v.conf[c] >= 0.5 or self._moving(c, moved_on)]
             need = 3 if any((x.size == 'middle' for x in ent.mentions)) else 2
             if len(sure) >= need or (len(sure) == 1 and (not any((x.size or x.pos for x in ent.mentions)))):
                 cands = sure
@@ -1147,8 +1151,8 @@ class Grounder:
         if self.has_scene and len(cands) > 1 and (not pos):
             top = cands[0]
             pool = [x for x in cands if self.pid(x) == self.pid(top)] if size else cands
-            sure = [x for x in pool if self.v.conf[x] >= 0.5]
-            if self.v.conf[top] < 0.5 and sure:
+            sure = [x for x in pool if self.v.conf[x] >= 0.5 or self._moving(x, moved_on)]
+            if self.v.conf[top] < 0.5 and (not self._moving(top, moved_on)) and sure:
                 cands = sure + [x for x in cands if x not in sure]
         c = cands[0]
         if c in taken:
@@ -1213,7 +1217,7 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
         notes.append('read typos as ' + ', '.join(_LAST_TYPOS))
     clauses = split_clauses(norm)
     frames = [analyse_clause(c) for c in clauses]
-    sym, negated, mentions = build_goals(frames, notes)
+    (sym, negated, mentions) = build_goals(frames, notes)
     view = SceneView(scene)
     if moved is not None and scene is not None and (len(moved) == len(view.parts)):
         view.moved = list(moved)
@@ -1243,14 +1247,14 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
     groups: list[tuple[Mention, list[SymGoal]]] = []
     for sg in sym:
         if sg.part.plural and sg.part.kind and g.has_scene:
-            insts = [i for i, p in enumerate(view.parts) if kind_of(p) == sg.part.kind]
+            insts = [i for (i, p) in enumerate(view.parts) if kind_of(p) == sg.part.kind]
             if view.moved is not None and len(insts) > 1:
                 mvs = [g._mv(i) for i in insts]
                 if any((v is not None and v >= g.MOVED_MIN for v in mvs)):
-                    keep = [i for i, v in zip(insts, mvs) if v is None or v > g.MOVED_STATIC]
+                    keep = [i for (i, v) in zip(insts, mvs) if v is None or v > g.MOVED_STATIC]
                     if len(keep) >= 2:
                         insts = keep
-            for k, inst in enumerate(insts):
+            for (k, inst) in enumerate(insts):
                 mm = Mention(sg.part.kind, sg.part.start, sg.part.end, sg.part.text + f'#{k}')
                 e = Entity([mm], sg.part.kind, view.parts[inst], inst, 1.0, '')
                 ents.append(e)
@@ -1267,7 +1271,7 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
     def hint_for(sg: SymGoal) -> list[str]:
         k = sg.part.kind
         if sg.seat is not None and sg.seat.kind in ('hole', 'pocket'):
-            sid, _, _ = _seat_from_note(sg.seat.note, sg.seat.kind, view) if sg.seat.note else (sg.seat.seat, 1, '')
+            (sid, _, _) = _seat_from_note(sg.seat.note, sg.seat.kind, view) if sg.seat.note else (sg.seat.seat, 1, '')
             if sid:
                 if k in ('bolt', 'nut', None) and SEATS[sid].get('part') and (k is None or kind_of(SEATS[sid]['part']) == k):
                     return [SEATS[sid]['part']]
@@ -1300,7 +1304,7 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
                 hint = st or hint
         g.resolve(e, taken, hint, goal=sg is not None)
         taken.add(e.instance if g.has_scene else e.part)
-    for pm, gl in groups:
+    for (pm, gl) in groups:
         firsts = [e.instance for e in ents if e.part and e.instance >= 0 and any(((m.start < pm.start or m.priority) and (not m.plural) for m in e.mentions))]
         if firsts:
             base = min((x.exec_key for x in gl))
@@ -1309,7 +1313,7 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
                 x.exec_key = base + (0.0 if inst in firsts else 0.05) + 0.001 * gl.index(x)
     for sg in sym:
         if sg.part.kind == 'bolt' and sg.on is not None:
-            w, b = (E(sg.on), E(sg.part))
+            (w, b) = (E(sg.on), E(sg.part))
             if w and b and (not g.has_scene) and (not washer_fits_bolt(w.part, b.part)):
                 fit = [p for p in PARTS if kind_of(p) == 'washer' and washer_fits_bolt(p, b.part)]
                 if fit and (not (w.head.msize or w.head.mm)):
@@ -1333,7 +1337,7 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
         if e.why:
             notes.append(e.why)
         k = kind_of(part)
-        seat_id, on_id, pose = ('', '', '')
+        (seat_id, on_id, pose) = ('', '', '')
         if sg.on is not None and E(sg.on) is not None:
             on_e = E(sg.on)
             if on_e.conf < 1:
@@ -1356,7 +1360,7 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
                 conf = min(conf, 0.8)
                 notes.append(f"'{sp.text}' read as the tray")
             elif sp.kind in ('hole', 'pocket'):
-                sid, c, why = _seat_from_note(sp.note, sp.kind, view) if sp.note else ('', 1.0, '')
+                (sid, c, why) = _seat_from_note(sp.note, sp.kind, view) if sp.note else ('', 1.0, '')
                 if why:
                     notes.append(why)
                 conf = min(conf, c)
@@ -1391,8 +1395,8 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
                 conf = min(conf, 0.6)
                 notes.append(f"{part} is not counted in {seat_id} (made for {SEATS[seat_id].get('part', '?')})")
         out_goals.append((sg.exec_key, GoalSpec(part=pid_of(e), seat=seat_id, on=on_id, pose=pose), sg))
-    by_part = {gs.part: gs for _, gs, _ in out_goals}
-    for _, gs, sg in out_goals:
+    by_part = {gs.part: gs for (_, gs, _) in out_goals}
+    for (_, gs, sg) in out_goals:
         if kind_of(gs.part) == 'bolt' and gs.on and (not gs.seat):
             w = by_part.get(gs.on)
             gs.seat = w.seat if w is not None and w.seat else canonical_seat(gs.part)
@@ -1405,7 +1409,7 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
                 gs.seat = cov[0] if cov else HOLES[-1]
                 conf = min(conf, 0.4)
                 notes.append(f'hole for {gs.part} not named; guessed {gs.seat}')
-    for _, gs, sg in out_goals:
+    for (_, gs, sg) in out_goals:
         if kind_of(gs.part) == 'bolt' and (not gs.on) and (gs.seat in HOLES):
             ws = [w for w in by_part.values() if kind_of(w.part) == 'washer' and w.seat == gs.seat and (not w.on)]
             if ws:
@@ -1413,7 +1417,7 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
                 if not washer_fits_bolt(ws[0].part, gs.part):
                     conf = min(conf, 0.6)
                     notes.append(f'{gs.part} goes into {gs.seat} under {ws[0].part}, which does not fit it')
-    for _, gs, sg in out_goals:
+    for (_, gs, sg) in out_goals:
         if kind_of(gs.part) == 'washer' and gs.seat and (gs.seat != 'tray'):
             bolts = [b for b in by_part.values() if b.on == gs.part]
             for b in bolts:
@@ -1421,14 +1425,14 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
                     notes.append(f'bolt {b.part} goes through {gs.part} over {gs.seat} but its seat is {b.seat}')
                     b.seat = gs.seat
                     conf = min(conf, 0.7)
-    for key, gs, sg in list(out_goals):
+    for (key, gs, sg) in list(out_goals):
         if kind_of(gs.part) == 'bolt' and gs.on and (gs.on not in by_part) and (gs.seat in HOLES):
             wg = GoalSpec(part=gs.on, seat=gs.seat)
             out_goals.append((key - 0.5, wg, sg))
             by_part[gs.on] = wg
             notes.append(f'{gs.on} laid over {gs.seat} for the bolt to go through (implied)')
     prio = {e.part for e in ents if e.part and any((m.priority for m in e.mentions))}
-    out_goals = [(k - 1000.0 if gs.part in prio else k, gs, sg) for k, gs, sg in out_goals]
+    out_goals = [(k - 1000.0 if gs.part in prio else k, gs, sg) for (k, gs, sg) in out_goals]
     seen: dict[str, GoalSpec] = {}
     final: list[tuple[float, GoalSpec, SymGoal]] = []
     for item in out_goals:
@@ -1440,15 +1444,15 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
         seen[p] = item[1]
         final.append(item)
     final.sort(key=lambda x: x[0])
-    goals = [gs for _, gs, _ in final]
+    goals = [gs for (_, gs, _) in final]
     goals = _dep_sort(goals)
     decoy_parts: list[tuple[str, int]] = []
     goal_parts = {gs.part for gs in goals} | {gs.on for gs in goals if gs.on}
     for m in negated:
         e = E(m)
         if m.plural and m.kind and g.has_scene:
-            for i, p in enumerate(view.parts):
-                if kind_of(p) == m.kind and p not in goal_parts and all((p != d for d, _ in decoy_parts)):
+            for (i, p) in enumerate(view.parts):
+                if kind_of(p) == m.kind and p not in goal_parts and all((p != d for (d, _) in decoy_parts)):
                     decoy_parts.append((p, i))
             continue
         if e is None:
@@ -1462,14 +1466,14 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
             e = E(sg.part)
             if e is None or not e.head.qualified:
                 continue
-            for i, p in enumerate(view.parts):
-                if kind_of(p) == kind_of(e.part) and p not in goal_parts and all((p != d for d, _ in decoy_parts)):
+            for (i, p) in enumerate(view.parts):
+                if kind_of(p) == kind_of(e.part) and p not in goal_parts and all((p != d for (d, _) in decoy_parts)):
                     decoy_parts.append((p, i))
-        for _, gs, sg in final:
+        for (_, gs, sg) in final:
             if gs.on and sg.on is not None and (E(sg.on) is not None) and E(sg.on).head.qualified:
                 k = kind_of(gs.on)
-                for i, p in enumerate(view.parts):
-                    if kind_of(p) == k and p not in goal_parts and all((p != d for d, _ in decoy_parts)):
+                for (i, p) in enumerate(view.parts):
+                    if kind_of(p) == k and p not in goal_parts and all((p != d for (d, _) in decoy_parts)):
                         decoy_parts.append((p, i))
     refs: list[PartRef] = []
     seen_ids: set = set()
@@ -1484,12 +1488,12 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
         add_ref(gs.part, inst_of.get(gs.part, -1))
         if gs.on:
             add_ref(gs.on, inst_of.get(gs.on, -1))
-    for p, i in decoy_parts:
+    for (p, i) in decoy_parts:
         add_ref(p, i)
     if g.has_scene:
         for r in refs:
             if r.instance < 0:
-                hits = [i for i, p in enumerate(view.parts) if p == r.part]
+                hits = [i for (i, p) in enumerate(view.parts) if p == r.part]
                 if hits:
                     r.instance = hits[0]
                 else:
@@ -1500,13 +1504,13 @@ def parse(instruction: str, scene: SceneEstimate | None=None, fixture_seats: dic
     for n in notes:
         if n and n not in seen_notes:
             seen_notes.append(n)
-    return TaskSpec(parts=refs, goals=goals, ordered=ordered, decoys=[p for p, _ in decoy_parts], confidence=round(conf, 3), notes='; '.join(seen_notes))
+    return TaskSpec(parts=refs, goals=goals, ordered=ordered, decoys=[p for (p, _) in decoy_parts], confidence=round(conf, 3), notes='; '.join(seen_notes))
 
 def _dep_sort(goals: list[GoalSpec]) -> list[GoalSpec]:
     out: list[GoalSpec] = []
     rest = list(goals)
     while rest:
-        for i, gs in enumerate(rest):
+        for (i, gs) in enumerate(rest):
             needs = [o for o in rest if o is not gs and gs.on and (o.part == gs.on) and (kind_of(gs.part) == 'bolt')]
             if not needs:
                 out.append(rest.pop(i))

@@ -17,7 +17,7 @@ def base_to_world(p) -> np.ndarray:
     return np.asarray(p, dtype=float) + np.array([0.0, 0.0, BASE_Z])
 
 def public_task_ids() -> list[str]:
-    return sorted((t for t, task in TASKS.items() if getattr(task, 'visibility', '') == 'public'))
+    return sorted((t for (t, task) in TASKS.items() if getattr(task, 'visibility', '') == 'public'))
 
 def load_task_json(path: str | Path) -> TableTask:
     return TableTask.from_json(json.loads(Path(path).read_text()), default_visibility='public')

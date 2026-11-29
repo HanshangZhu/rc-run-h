@@ -6,7 +6,7 @@ HOVER_Z = 0.26
 CARRY_Z = 0.36
 TIP_CLEAR = 0.003
 RELEASE_GAP = 0.01
-SHANK_W, WASHER_W = (0.03, 0.06)
+(SHANK_W, WASHER_W) = (0.03, 0.06)
 
 def start_label(sim) -> str:
     name = sim.goals[0].part
@@ -32,15 +32,15 @@ class BoltToTray(PhaseExpert):
         self.tray = env.seats['tray']
         self._yaw = None
         w = WASHER_W if self.shape == 'washer' else SHANK_W
-        self.pad_d, self.tip_d = finger_depths(w)
-        slow, fast = (0.08, 0.3)
+        (self.pad_d, self.tip_d) = finger_depths(w)
+        (slow, fast) = (0.08, 0.3)
         return [MoveTo('hover', self._hover, OPEN, vmax=fast, tol_pos=0.006, tol_rot=0.04, max_steps=200), MoveTo('descend', self._grasp_pose, OPEN, vmax=slow, tol_pos=0.003, tol_rot=0.03, max_steps=150), Grip('close', CLOSED, min_steps=8, max_steps=40), Check('grasped', self._closed_on_part, on_fail='hover', grip=CLOSED), MoveTo('lift', self._lift, CLOSED, vmax=0.15, tol_pos=0.01, tol_rot=0.08, max_steps=150), Check('lifted', self._part_lifted, on_fail='hover', grip=OPEN), MoveTo('carry', self._carry, CLOSED, vmax=fast, tol_pos=0.008, tol_rot=0.05, max_steps=250), MoveTo('lower', self._lower, CLOSED, vmax=slow, tol_pos=0.004, tol_rot=0.05, max_steps=150), Grip('release', OPEN, min_steps=6, max_steps=30), Wait('settle', 4, OPEN), MoveTo('retreat', self._retreat, OPEN, vmax=0.15, tol_pos=0.01, tol_rot=0.1, max_steps=120), Park('park')]
 
     def _part(self, sim):
         return sim.part_pose(self.name)
 
     def _grasp_point(self, sim) -> tuple[np.ndarray, float | None]:
-        pos, _R = self._part(sim)
+        (pos, _R) = self._part(sim)
         if self.shape != 'bolt':
             return (pos.copy(), None)
         pts = sim.env.bolt_points(self.name)
@@ -55,19 +55,19 @@ class BoltToTray(PhaseExpert):
         if self._yaw is None:
             q = q_ref(sim, self.ref)
             if want is None:
-                _p, R = self.kin.fk(q)
+                (_p, R) = self.kin.fk(q)
                 want = math.atan2(R[1, 1], R[0, 1])
             self._yaw = nearest_yaw(self.kin, q, want)
         return self._yaw
 
     def _hover(self, sim):
         self._yaw = None
-        g, want = self._grasp_point(sim)
+        (g, want) = self._grasp_point(sim)
         yaw = self._finger_yaw(sim, want)
         return (np.array([g[0], g[1], max(HOVER_Z, g[2] + self.pad_d + 0.12)]), down_R(yaw))
 
     def _grasp_pose(self, sim):
-        g, want = self._grasp_point(sim)
+        (g, want) = self._grasp_point(sim)
         yaw = self._finger_yaw(sim, want)
         z = max(g[2] + self.pad_d, TIP_CLEAR + self.tip_d)
         return (np.array([g[0], g[1], z]), down_R(yaw))
@@ -79,11 +79,11 @@ class BoltToTray(PhaseExpert):
         return sim.obs.gripper > 0.12
 
     def _part_lifted(self, sim) -> bool:
-        pos, _R = self._part(sim)
+        (pos, _R) = self._part(sim)
         return float(pos[2]) > 0.1 and sim.obs.gripper > 0.1
 
     def _lift(self, sim):
-        p, R = self._tcp(sim)
+        (p, R) = self._tcp(sim)
         if not hasattr(self, '_lift_xy') or self.phases[self.i].t == 0:
             self._lift_xy = p[:2].copy()
             self._lift_R = R.copy()
@@ -109,26 +109,26 @@ class BoltToTray(PhaseExpert):
         return cur + d
 
     def _held_offset(self, sim):
-        p, R = self._tcp(sim)
-        pos, _r = self._part(sim)
+        (p, R) = self._tcp(sim)
+        (pos, _r) = self._part(sim)
         if self.shape == 'bolt':
             pts = sim.env.bolt_points(self.name)
             centre = 0.5 * (pts['head'] + pts['tip'])
             side = math.sqrt(max(0.0, 1 - float(pts['axis'][2]) ** 2))
             low = min(float(pts['head'][2]) - 0.0265 * side, float(pts['tip'][2]) - 0.015 * side)
         else:
-            centre, low = (pos, float(pos[2]) - 0.0025)
+            (centre, low) = (pos, float(pos[2]) - 0.0025)
         return (p, R, np.array([p[0] - centre[0], p[1] - centre[1], p[2] - low]))
 
     def _carry(self, sim):
-        p, R, off = self._held_offset(sim)
+        (p, R, off) = self._held_offset(sim)
         yaw = self._place_yaw(sim, R)
         c = np.array(self.tray.xy)
         return (np.array([c[0] + off[0], c[1] + off[1], CARRY_Z]), down_R(yaw))
 
     def _lower(self, sim):
         if self.phases[self.i].t == 0:
-            p, R, off = self._held_offset(sim)
+            (p, R, off) = self._held_offset(sim)
             yaw = self._place_yaw(sim, R)
             c = np.array(self.tray.xy)
             z = self.tray.floor_z + RELEASE_GAP + off[2]
@@ -137,8 +137,8 @@ class BoltToTray(PhaseExpert):
         return self._low_tgt
 
     def _retreat(self, sim):
-        p, R = self._tcp(sim)
+        (p, R) = self._tcp(sim)
         if self.phases[self.i].t == 0:
             self._ret = (p.copy(), R.copy())
-        p0, R0 = self._ret
+        (p0, R0) = self._ret
         return (np.array([p0[0], p0[1], CARRY_Z]), R0)

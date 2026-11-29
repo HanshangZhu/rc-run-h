@@ -35,7 +35,7 @@ class Det:
     area: int
     centroid: np.ndarray
     clipped: bool
-    world: np.ndarray = field(default_factory=lambda: np.zeros(3))
+    world: np.ndarray = field(default_factory=lambda : np.zeros(3))
     extra: dict = field(default_factory=dict)
 
 def _robot_mask_wrist() -> np.ndarray:
@@ -46,7 +46,7 @@ def _restats(lab: np.ndarray, n: int):
     stats = np.zeros((n, 5), np.int32)
     cents = np.zeros((n, 2))
     for i in range(1, n):
-        ys, xs = np.nonzero(lab == i)
+        (ys, xs) = np.nonzero(lab == i)
         if len(xs) == 0:
             continue
         stats[i] = (xs.min(), ys.min(), xs.max() - xs.min() + 1, ys.max() - ys.min() + 1, len(xs))
@@ -58,7 +58,7 @@ def _split_round(labels, n, lab, stats, cents, min_area):
     next_id = n
     changed = False
     for i in range(1, n):
-        x, y, bw, bh, area = stats[i]
+        (x, y, bw, bh, area) = stats[i]
         if area < 4 * min_area:
             continue
         comp = lab[y:y + bh, x:x + bw] == i
@@ -66,14 +66,14 @@ def _split_round(labels, n, lab, stats, cents, min_area):
         if np.count_nonzero(comp & (win_l == 3)) > 0.3 * area:
             continue
         filled = np.zeros((bh + 2, bw + 2), np.uint8)
-        cnts, _ = cv2.findContours(comp.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        (cnts, _) = cv2.findContours(comp.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         cv2.drawContours(filled[1:-1, 1:-1], cnts, -1, 1, -1)
         dt = cv2.distanceTransform(filled, cv2.DIST_L2, 5)
         dmax = float(dt.max())
         if dmax < 2.5:
             continue
         peaks = (dt == cv2.dilate(dt, np.ones((5, 5), np.uint8))) & (dt >= 0.6 * dmax)
-        py, px = np.nonzero(peaks)
+        (py, px) = np.nonzero(peaks)
         if len(px) < 2:
             continue
         order = np.argsort(-dt[py, px])
@@ -84,7 +84,7 @@ def _split_round(labels, n, lab, stats, cents, min_area):
         if len(keep) < 2:
             continue
         markers = np.zeros(filled.shape, np.int32)
-        for m_i, k in enumerate(keep[:3]):
+        for (m_i, k) in enumerate(keep[:3]):
             markers[py[k], px[k]] = m_i + 1
         rgb = cv2.cvtColor((filled * 255).astype(np.uint8), cv2.COLOR_GRAY2BGR)
         markers = cv2.watershed(rgb, cv2.dilate(markers.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.int32))
@@ -102,7 +102,7 @@ def _split_round(labels, n, lab, stats, cents, min_area):
                 next_id += 1
     if not changed:
         return (n, lab, stats, cents)
-    stats2, cents2 = _restats(out, next_id)
+    (stats2, cents2) = _restats(out, next_id)
     return (next_id, out, stats2, cents2)
 
 def _split_by_kind(labels, n, lab, stats, cents, min_area):
@@ -110,13 +110,13 @@ def _split_by_kind(labels, n, lab, stats, cents, min_area):
     next_id = n
     changed = False
     for i in range(1, n):
-        x, y, bw, bh, area = stats[i]
+        (x, y, bw, bh, area) = stats[i]
         if area < 3 * min_area:
             continue
         win_l = labels[y:y + bh, x:x + bw]
         comp = lab[y:y + bh, x:x + bw] == i
         counts = {k: int(np.count_nonzero(comp & (win_l == k))) for k in (3, 4, 5)}
-        major = [k for k, c in counts.items() if c >= max(40, 0.2 * area)]
+        major = [k for (k, c) in counts.items() if c >= max(40, 0.2 * area)]
         if len(major) < 2:
             continue
         cls = win_l.copy()
@@ -128,18 +128,18 @@ def _split_by_kind(labels, n, lab, stats, cents, min_area):
         for k in major:
             m = (comp & (cls == k)).astype(np.uint8)
             m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-            nn, ll, ss, _cc = cv2.connectedComponentsWithStats(m, connectivity=8)
+            (nn, ll, ss, _cc) = cv2.connectedComponentsWithStats(m, connectivity=8)
             for j in range(1, nn):
                 if ss[j, 4] >= min_area:
                     sub[ll == j] = next_id
                     next_id += 1
     if not changed:
         return (n, lab, stats, cents)
-    n2, lab2, stats2, cents2 = (next_id, out, None, None)
+    (n2, lab2, stats2, cents2) = (next_id, out, None, None)
     stats2 = np.zeros((n2, 5), np.int32)
     cents2 = np.zeros((n2, 2))
     for i in range(1, n2):
-        ys, xs = np.nonzero(lab2 == i)
+        (ys, xs) = np.nonzero(lab2 == i)
         if len(xs) == 0:
             continue
         stats2[i] = (xs.min(), ys.min(), xs.max() - xs.min() + 1, ys.max() - ys.min() + 1, len(xs))
@@ -152,19 +152,19 @@ def detections(cam_name: str, labels: np.ndarray, roi: np.ndarray | None=None, m
         part &= roi
     occl = (labels == 1) | (labels == 2)
     occl_d = cv2.dilate(occl.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
-    n, lab, stats, cents = cv2.connectedComponentsWithStats(part.astype(np.uint8), connectivity=8)
+    (n, lab, stats, cents) = cv2.connectedComponentsWithStats(part.astype(np.uint8), connectivity=8)
     if SPLIT_KINDS if split_kinds is None else split_kinds:
-        n, lab, stats, cents = _split_by_kind(labels, n, lab, stats, cents, min_area)
+        (n, lab, stats, cents) = _split_by_kind(labels, n, lab, stats, cents, min_area)
     if (SPLIT_ROUND if split_round is None else split_round) and cam_name == 'wrist':
-        n, lab, stats, cents = _split_round(labels, n, lab, stats, cents, min_area)
-    H, W = labels.shape
+        (n, lab, stats, cents) = _split_round(labels, n, lab, stats, cents, min_area)
+    (H, W) = labels.shape
     out = []
     for i in range(1, n):
-        x, y, bw, bh, area = stats[i]
+        (x, y, bw, bh, area) = stats[i]
         if area < min_area:
             continue
-        x0, y0 = (max(0, x - margin), max(0, y - margin))
-        x1, y1 = (min(W, x + bw + margin), min(H, y + bh + margin))
+        (x0, y0) = (max(0, x - margin), max(0, y - margin))
+        (x1, y1) = (min(W, x + bw + margin), min(H, y + bh + margin))
         win = lab[y0:y1, x0:x1]
         m = win == i
         others = (win > 0) & ~m
@@ -173,7 +173,7 @@ def detections(cam_name: str, labels: np.ndarray, roi: np.ndarray | None=None, m
         kinds = labels[y:y + bh, x:x + bw][lab[y:y + bh, x:x + bw] == i]
         counts = {KINDS[k]: int(np.count_nonzero(kinds == k)) for k in KINDS}
         tot = max(1, sum(counts.values()))
-        prob = {k: v / tot for k, v in counts.items()}
+        prob = {k: v / tot for (k, v) in counts.items()}
         kind = max(prob, key=prob.get)
         clipped = x <= 1 or y <= 1 or x + bw >= W - 1 or (y + bh >= H - 1) or bool(np.any(occl_d[y:y + bh, x:x + bw][lab[y:y + bh, x:x + bw] == i]))
         det = Det(cam_name, kind, prob, x0, y0, x1 - x0, y1 - y0, m, care, int(area), np.array(cents[i]), clipped)
@@ -186,7 +186,7 @@ def iou_cost(cam: Camera, det: Det, pieces, shift=None) -> float:
         return soft_iou_cost(cam, det, pieces)
     r = render(cam, pieces, det.x0, det.y0, det.w, det.h).astype(bool)
     if shift is not None:
-        ys, xs = np.nonzero(r)
+        (ys, xs) = np.nonzero(r)
         if len(xs) == 0:
             return 1.0
         dx = int(round(det.centroid[0] - det.x0 - xs.mean()))
@@ -260,12 +260,12 @@ class Hyp:
         return start_pose(p, self.start, *self.params)
 
 def _pca_yaw(cam: Camera, det: Det, z: float) -> float:
-    ys, xs = np.nonzero(det.mask)
+    (ys, xs) = np.nonzero(det.mask)
     pts = cam.to_plane(np.stack([xs + det.x0, ys + det.y0], 1).astype(float), z)[:, :2]
     if len(pts) < 5:
         return 0.0
     c = np.cov((pts - pts.mean(0)).T)
-    w, v = np.linalg.eigh(c)
+    (w, v) = np.linalg.eigh(c)
     return math.atan2(v[1, 1], v[0, 1])
 
 class SceneEstimator:
@@ -289,8 +289,8 @@ class SceneEstimator:
             self.segmenter = Segmenter()
         if hasattr(self.segmenter, 'label_views'):
             return self.segmenter.label_views(images)
-        labs, _ = self.segmenter([images[c] for c in CAMS])
-        return {c: labs[i] for i, c in enumerate(CAMS)}
+        (labs, _) = self.segmenter([images[c] for c in CAMS])
+        return {c: labs[i] for (i, c) in enumerate(CAMS)}
 
     def estimate(self, images: dict, goal=None, proprio=None, expect=None, prior: SceneEstimate | None=None) -> SceneEstimate:
         from .kit import FIX_NOMINAL
@@ -307,11 +307,11 @@ class SceneEstimator:
         elif REAL_DETECT and (q is None or np.allclose(np.asarray(q, float), HOME_Q, atol=0.03)):
             from .real import detect_real, MAYBE_VIOLET, MAYBE_YELLOW
             try:
-                real, feats = detect_real(images)
+                (real, feats) = detect_real(images)
                 maybe_real = bool(real or feats['violet'] >= MAYBE_VIOLET or feats['yellow'] >= MAYBE_YELLOW)
                 self.notes.append(f'real detector {feats} -> {real} (maybe {maybe_real})')
             except Exception as exc:
-                real, maybe_real = (False, True)
+                (real, maybe_real) = (False, True)
                 self.notes.append(f'real detector failed: {exc!r}')
         else:
             real = False
@@ -340,28 +340,28 @@ class SceneEstimator:
         if real:
             valid_w = (valid_w.astype(bool) & ~cv2.dilate(((labels['wrist'] == 2) | (labels['wrist'] >= 3)).astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)).astype(np.uint8)
         if prior is not None:
-            fx, fy, fyaw = (float(prior.fixture_xy[0]), float(prior.fixture_xy[1]), float(prior.fixture_yaw))
+            (fx, fy, fyaw) = (float(prior.fixture_xy[0]), float(prior.fixture_xy[1]), float(prior.fixture_yaw))
             for c in ('left', 'right'):
                 if c in (prior.cameras or {}):
                     cams[c] = Camera.from_mujoco(prior.cameras[c][0], prior.cameras[c][1], SIDE_FOVY)
         elif real and REAL_FIXTURE_NOMINAL:
-            fx, fy, fyaw = FIX_NOMINAL
+            (fx, fy, fyaw) = FIX_NOMINAL
         else:
             try:
                 if real:
-                    fx, fy, fyaw, fcost = fit_fixture([(cams['wrist'], cyan['wrist'], valid_w)], init_xy=FIX_NOMINAL[:2], yaw0=FIX_NOMINAL[2], yaw_span=math.radians(20))
+                    (fx, fy, fyaw, fcost) = fit_fixture([(cams['wrist'], cyan['wrist'], valid_w)], init_xy=FIX_NOMINAL[:2], yaw0=FIX_NOMINAL[2], yaw_span=math.radians(20))
                 else:
-                    fx, fy, fyaw, fcost = fit_fixture([(cams['wrist'], cyan['wrist'], valid_w)])
+                    (fx, fy, fyaw, fcost) = fit_fixture([(cams['wrist'], cyan['wrist'], valid_w)])
             except Exception as exc:
                 self.notes.append(f'fixture fit failed: {exc!r}')
-                fx, fy, fyaw = FIX_NOMINAL
+                (fx, fy, fyaw) = FIX_NOMINAL
         fixture = (fx, fy, fyaw)
         self._robot_masks = {c: labels[c] == 2 if at_home and self.robot_target else None for c in ('left', 'right')}
         if self.calibrate and prior is None and (not real):
             for c in ('left', 'right'):
                 try:
                     if cyan[c].sum() > 500:
-                        cams[c], _ = calibrate_side(cams[c], cyan[c], fixture, robot_mask=self._robot_masks[c])
+                        (cams[c], _) = calibrate_side(cams[c], cyan[c], fixture, robot_mask=self._robot_masks[c])
                 except Exception as exc:
                     self.notes.append(f'{c} calibration failed: {exc!r}')
         if real and prior is None:
@@ -372,7 +372,7 @@ class SceneEstimator:
                 lab = labels[c].copy()
                 lab[on_fix & (lab >= 3)] = 0
                 zone = cv2.dilate(on_fix.astype(np.uint8), np.ones((51, 51), np.uint8)).astype(bool)
-                n, cc, stats, _c = cv2.connectedComponentsWithStats((lab >= 3).astype(np.uint8), connectivity=8)
+                (n, cc, stats, _c) = cv2.connectedComponentsWithStats((lab >= 3).astype(np.uint8), connectivity=8)
                 for i in range(1, n):
                     comp = cc == i
                     if np.count_nonzero(comp & zone) > 0.6 * stats[i, 4]:
@@ -381,7 +381,7 @@ class SceneEstimator:
         parts = []
         try:
             dets = {c: detections(c, labels[c]) for c in CAMS}
-            parts, fits = self._parts(cams, dets, fixture, labels)
+            (parts, fits) = self._parts(cams, dets, fixture, labels)
             if self.calibrate and prior is None and (not real) and any((f['wrist'] for f in fits)):
                 parts = self._second_pass(cams, cyan, dets, fits, fixture)
         except Exception as exc:
@@ -399,14 +399,14 @@ class SceneEstimator:
                     continue
                 P = np.asarray(f['est'].pos, float)
                 sil = render(cams[c], f['hyp'].pieces(fixture), 0, 0, cams[c].w, cams[c].h)
-                ys, xs = np.nonzero(sil)
+                (ys, xs) = np.nonzero(sil)
                 if len(xs) < 5:
                     continue
-                proj, _ = cams[c].project(P[None])
+                (proj, _) = cams[c].project(P[None])
                 pts.append((P, d.centroid - (np.array([xs.mean(), ys.mean()]) - proj[0])))
             if pts and cyan[c].sum() > 500:
                 try:
-                    cams[c], _ = calibrate_side(cams[c], cyan[c], fixture, points=pts, point_weight=0.01)
+                    (cams[c], _) = calibrate_side(cams[c], cyan[c], fixture, points=pts, point_weight=0.01)
                 except Exception as exc:
                     self.notes.append(f'{c} anchor calibration failed: {exc!r}')
         for c in CAMS:
@@ -445,7 +445,7 @@ class SceneEstimator:
         labels = labels or {}
         self._labels = labels
         regions = {'table': {}, 'tray': {}, 'block': {}}
-        for c, ds in dets.items():
+        for (c, ds) in dets.items():
             for d in ds:
                 r = self._region(cams[c], d, labels.get(c), fixture) if self.on_fixture else 'table'
                 regions[r].setdefault(c, []).append(d)
@@ -453,19 +453,19 @@ class SceneEstimator:
         if self.on_fixture:
             extra = self._fixture_parts(cams, regions['tray'], regions['block'], fixture)
         dets = {c: regions['table'].get(c, []) for c in dets}
-        for c, ds in dets.items():
+        for (c, ds) in dets.items():
             for d in ds:
                 d.world = cams[c].to_plane(d.centroid[None], _KIND_Z[d.kind])[0]
         clusters: list[list[Det]] = []
         order = sorted((d for c in ('wrist', 'right', 'left') for d in dets[c]), key=lambda d: (CAMS.index(d.cam) if d.cam == 'wrist' else 1 + (d.cam == 'left'), -d.area))
         for d in order:
-            best, bd = (None, 0.045)
+            (best, bd) = (None, 0.045)
             for cl in clusters:
                 if any((o.cam == d.cam for o in cl)):
                     continue
                 dist = min((np.linalg.norm(o.world[:2] - d.world[:2]) for o in cl))
                 if dist < bd:
-                    best, bd = (cl, dist)
+                    (best, bd) = (cl, dist)
             if best is None:
                 clusters.append([d])
             else:
@@ -478,7 +478,7 @@ class SceneEstimator:
                     continue
                 keep.append(cl)
             clusters = keep
-        out, fits = ([], [])
+        (out, fits) = ([], [])
         for cl in clusters:
             if len(cl) == 1 and cl[0].cam != 'wrist' and (cl[0].area < 25):
                 continue
@@ -506,7 +506,7 @@ class SceneEstimator:
                     self.notes.append(f'residual split failed: {exc!r}')
                     second = None
                 if second is not None:
-                    r, r2 = second
+                    (r, r2) = second
                     out.append(r2[0])
                     fits.append(dict(est=r2[0], hyp=r2[1], cluster=r2[3], wrist=r2[2]))
             out.append(r[0])
@@ -521,7 +521,7 @@ class SceneEstimator:
         model = cv2.dilate(model, np.ones((5, 5), np.uint8)).astype(bool)
         resid = (d.mask & ~model).astype(np.uint8)
         resid = cv2.morphologyEx(resid, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-        n, lab, stats, cents = cv2.connectedComponentsWithStats(resid, connectivity=8)
+        (n, lab, stats, cents) = cv2.connectedComponentsWithStats(resid, connectivity=8)
         if n < 2:
             return None
         j = 1 + int(np.argmax(stats[1:, 4]))
@@ -546,7 +546,7 @@ class SceneEstimator:
         from .parts import ROI_X, ROI_Y
         keep_t = []
         for e in table:
-            x, y = e.pos[:2]
+            (x, y) = e.pos[:2]
             if not (ROI_X[0] - 0.05 <= x <= ROI_X[1] + 0.05 and ROI_Y[0] - 0.05 <= y <= ROI_Y[1] + 0.05):
                 self.notes.append(f'dropped {e.part} outside the table area at {np.round(e.pos[:2], 3)}')
                 continue
@@ -578,13 +578,13 @@ class SceneEstimator:
         for c in ('wrist', 'right', 'left'):
             for d in sorted(dets_by_cam.get(c, []), key=lambda d: -d.area):
                 d.world = cams[c].to_plane(d.centroid[None], z_of(d))[0]
-                best, bd = (None, radius)
+                (best, bd) = (None, radius)
                 for cl in clusters:
                     if any((o.cam == c for o in cl)):
                         continue
                     dist = min((np.linalg.norm(o.world[:2] - d.world[:2]) for o in cl))
                     if dist < bd:
-                        best, bd = (cl, dist)
+                        (best, bd) = (cl, dist)
                 best.append(d) if best is not None else clusters.append([d])
         return clusters
 
@@ -618,7 +618,7 @@ class SceneEstimator:
     def _fit_seated(self, cams, cl: list[Det], fixture) -> PartEstimate | None:
         prob = {}
         for d in cl:
-            for k, v in d.kind_prob.items():
+            for (k, v) in d.kind_prob.items():
                 prob[k] = prob.get(k, 0.0) + v * d.area * VIEW_WEIGHT[d.cam]
         top = np.mean([cams[d.cam].to_plane(d.centroid[None], onfix.BLOCK_TOP + 0.01)[0][:2] for d in cl], axis=0)
         lxy = onfix.to_local(fixture, top)
@@ -627,7 +627,7 @@ class SceneEstimator:
         for seat in onfix.SEATS:
             if np.linalg.norm(lxy - np.array(seat.xy)) > 0.045:
                 continue
-            for pid, p in KIT.items():
+            for (pid, p) in KIT.items():
                 if not onfix.fits_seat(pid, seat) or prob.get(p.kind, 0.0) < 0.2 * sum(prob.values()):
                     continue
                 h = Hyp(pid, 'standing' if p.kind == 'bolt' else 'lying', np.zeros(3), base=seat.seat_id)
@@ -642,14 +642,14 @@ class SceneEstimator:
                 s0 = np.zeros(3)
                 steps = np.array([0.002, 0.002, math.radians(10)])
                 r = minimize(cost, s0, method='Nelder-Mead', options=dict(initial_simplex=[s0] + [s0 + np.eye(3)[i] * steps[i] for i in range(3)], xatol=0.0001, fatol=0.0001, maxiter=60))
-                h.params, h.cost = (r.x, float(r.fun))
+                (h.params, h.cost) = (r.x, float(r.fun))
                 if np.hypot(*r.x[:2]) > 0.015:
                     continue
                 if best is None or h.cost < best.cost:
                     best = h
         if best is None or best.cost > 0.6:
             return None
-        pos, quat = best.pose(fixture)
+        (pos, quat) = best.pose(fixture)
         est = PartEstimate(part=best.part, pos=np.asarray(pos, float), quat=np.asarray(quat, float), start=best.start, conf=float(np.clip(1.0 - best.cost, 0, 1)), in_seat=best.base)
         est.views = sorted({d.cam for d in cl})
         return est
@@ -660,8 +660,8 @@ class SceneEstimator:
         if lab is None:
             return False
         w = np.mean([d.world for d in cl], axis=0)
-        uv, z = cam.project(w[None])
-        u, v = uv[0]
+        (uv, z) = cam.project(w[None])
+        (u, v) = uv[0]
         if z[0] <= 0 or not (margin <= u < cam.w - margin and margin <= v < cam.h - margin):
             return False
         r = 6
@@ -674,8 +674,8 @@ class SceneEstimator:
         if lab is None:
             return False
         w = np.mean([d.world for d in cl], axis=0)
-        uv, z = cam.project(w[None])
-        u, v = uv[0]
+        (uv, z) = cam.project(w[None])
+        (u, v) = uv[0]
         if z[0] <= 0 or not (margin <= u < cam.w - margin and margin <= v < cam.h - margin):
             return False
         r = 12
@@ -692,7 +692,7 @@ class SceneEstimator:
     def _fit_cluster(self, cams, cl: list[Det], fixture, part_ids=None, prior: PartEstimate | None=None, use_clipped: bool=False, base: str='table'):
         prob = {}
         for d in cl:
-            for k, v in d.kind_prob.items():
+            for (k, v) in d.kind_prob.items():
                 prob[k] = prob.get(k, 0.0) + v * d.area * VIEW_WEIGHT[d.cam]
         kind = max(prob, key=prob.get) if part_ids is None else KIT[part_ids[0]].kind
         kinds = {kind}
@@ -727,7 +727,7 @@ class SceneEstimator:
             Rp = quat_to_mat(prior.quat)
             ax = Rp[:, 0] if kind == 'bolt' else Rp[:, 2] if prior.start == 'on_edge' else Rp[:, 0]
             prior_yaw = math.atan2(ax[1], ax[0])
-        for pid, p in KIT.items():
+        for (pid, p) in KIT.items():
             if p.kind not in kinds or (part_ids is not None and pid not in part_ids):
                 continue
             starts = {'bolt': ('lying', 'standing', 'leaning'), 'nut': ('lying', 'on_edge'), 'washer': ('lying',)}[p.kind]
@@ -735,7 +735,7 @@ class SceneEstimator:
                 if st == 'leaning' and base == 'tray':
                     continue
                 if st == 'leaning':
-                    c0, s0 = (math.cos(fixture[2]), math.sin(fixture[2]))
+                    (c0, s0) = (math.cos(fixture[2]), math.sin(fixture[2]))
                     lx = c0 * (xy0[0] - fixture[0]) + s0 * (xy0[1] - fixture[1])
                     ly = -s0 * (xy0[0] - fixture[0]) + c0 * (xy0[1] - fixture[1])
                     if not (0.04 < lx < 0.35 and abs(ly) < 0.15):
@@ -762,7 +762,7 @@ class SceneEstimator:
                     f = lambda prm, h=h: cost_fn(h, prm)
                     simplex = [s] + [s + np.eye(len(s))[i] * steps[i] for i in range(len(s))]
                     r = minimize(f, s, method='Nelder-Mead', options=dict(initial_simplex=simplex, xatol=0.0001, fatol=0.0001, maxiter=80))
-                    h.params, h.cost = (r.x, float(r.fun))
+                    (h.params, h.cost) = (r.x, float(r.fun))
                     cands.append(h)
         if not cands:
             return None
@@ -778,12 +778,13 @@ class SceneEstimator:
                     h.cost += START_CHANGE_PENALTY
         cands.sort(key=lambda h: h.cost)
         best = cands[0]
-        pos, quat = best.pose(fixture)
+        (pos, quat) = best.pose(fixture)
         margin = cands[1].cost - best.cost if len(cands) > 1 else 1.0
         conf = float(np.clip(1.0 - best.cost, 0, 1) * np.clip(0.5 + 5 * margin, 0, 1))
         est = PartEstimate(part=best.part, pos=np.asarray(pos, float), quat=np.asarray(quat, float), start=best.start, conf=conf)
         est.views = sorted({d.cam for d in cl})
-        return (est, best, any((d.cam == 'wrist' for d in pos_views)))
+        est.wrist_xy = any((d.cam == 'wrist' for d in pos_views))
+        return (est, best, est.wrist_xy)
 
     def refine(self, images: dict, proprio: dict, prior: SceneEstimate, focus=None, radius: float=0.06, reidentify: bool=False) -> SceneEstimate:
         import copy
@@ -794,7 +795,7 @@ class SceneEstimator:
         cams = {'wrist': wrist_camera(q)}
         for c in ('left', 'right'):
             if c in (prior.cameras or {}):
-                pos, quat = prior.cameras[c]
+                (pos, quat) = prior.cameras[c]
                 cams[c] = Camera.from_mujoco(pos, quat, SIDE_FOVY)
             else:
                 cams[c] = side_nominal(c)
@@ -805,7 +806,7 @@ class SceneEstimator:
         elif isinstance(focus, (int, np.integer)) or (isinstance(focus, str) and focus.isdigit()):
             idx = [int(focus)] if 0 <= int(focus) < len(prior.parts) else []
         else:
-            idx = [i for i, p in enumerate(prior.parts) if p.part == focus][:1]
+            idx = [i for (i, p) in enumerate(prior.parts) if p.part == focus][:1]
         if not idx:
             out.seconds = time.time() - t0
             return out
@@ -828,11 +829,11 @@ class SceneEstimator:
             if r is None:
                 out.parts[i].conf = 0.0
                 continue
-            est, cost = r
+            (est, cost) = r
             if est.part != out.parts[i].part:
                 self.notes.append(f'refine re-identified part {i}: {out.parts[i].part} -> {est.part}')
                 out.parts[i].part = est.part
-            out.parts[i].pos, out.parts[i].quat, out.parts[i].start = (est.pos, est.quat, est.start)
+            (out.parts[i].pos, out.parts[i].quat, out.parts[i].start) = (est.pos, est.quat, est.start)
             out.parts[i].conf = float(np.clip(1.0 - cost, 0.0, 1.0))
         out.seconds = time.time() - t0
         return out
@@ -845,12 +846,12 @@ class SceneEstimator:
             labs = self.segmenter.label_views(images)
             labs = {c: labs[c] for c in views}
         else:
-            arr, prob = self.segmenter([images[c] for c in views], scale=scale, probs=REFINE_SOFT and scale == 1.0)
-            labs = {c: arr[k] for k, c in enumerate(views)}
+            (arr, prob) = self.segmenter([images[c] for c in views], scale=scale, probs=REFINE_SOFT and scale == 1.0)
+            labs = {c: arr[k] for (k, c) in enumerate(views)}
         if getattr(self, 'real', False) and self._refine_cams is not None:
             from .real import real_part_filter
             labs = {c: real_part_filter(images[c], labs[c], self._refine_cams[c]) for c in views}
-        for k, c in enumerate(views):
+        for (k, c) in enumerate(views):
             dets[c] = detections(c, labs[c], split_round=REFINE_SPLIT_ROUND)
             if REFINE_SOFT and (not hasattr(self.segmenter, 'label_views')) and (prob is not None):
                 pp = prob[k, 3:].astype(np.float32).sum(0)
@@ -864,7 +865,7 @@ class SceneEstimator:
         views = [d for d in cl if d.cam == 'wrist' and 'soft' in d.extra]
         if not views:
             return r
-        est, h, wrist = (r[0], r[1], r[2])
+        (est, h, wrist) = (r[0], r[1], r[2])
         if h.start == 'leaning' or h.base != 'table':
             return r
         p0 = np.asarray(h.params, float)
@@ -877,7 +878,7 @@ class SceneEstimator:
         if np.linalg.norm(res.x[:2] - p0[:2]) > 0.002:
             return r
         h2 = Hyp(h.part, h.start, res.x, h.cost, h.base)
-        pos, quat = h2.pose(fixture)
+        (pos, quat) = h2.pose(fixture)
         est2 = PartEstimate(part=est.part, pos=np.asarray(pos, float), quat=np.asarray(quat, float), start=est.start, conf=est.conf, in_seat=est.in_seat, views=est.views)
         return (est2, h2, wrist) + tuple(r[3:])
 
@@ -885,12 +886,12 @@ class SceneEstimator:
     def _washer_centre(cam: Camera, d: Det, p) -> np.ndarray | None:
         if d.area < 250:
             return None
-        cnts, _ = cv2.findContours(d.mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        (cnts, _) = cv2.findContours(d.mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         if not cnts:
             return None
         c = max(cnts, key=cv2.contourArea)[:, 0, :]
         bad = cv2.dilate((~d.care).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
-        h, w = d.mask.shape
+        (h, w) = d.mask.shape
         keep = ~bad[np.clip(c[:, 1], 0, h - 1), np.clip(c[:, 0], 0, w - 1)]
         img_edge = (c[:, 0] + d.x0 <= 1) | (c[:, 1] + d.y0 <= 1) | (c[:, 0] + d.x0 >= cam.w - 2) | (c[:, 1] + d.y0 >= cam.h - 2)
         keep &= ~img_edge
@@ -900,8 +901,8 @@ class SceneEstimator:
         P = cam.to_plane(uv, p.thickness)[:, :2]
         A = np.column_stack([2 * P, np.ones(len(P))])
         bvec = (P ** 2).sum(1)
-        sol, *_ = np.linalg.lstsq(A, bvec, rcond=None)
-        cx, cy = (sol[0], sol[1])
+        (sol, *_) = np.linalg.lstsq(A, bvec, rcond=None)
+        (cx, cy) = (sol[0], sol[1])
         rad = math.sqrt(max(sol[2] + cx * cx + cy * cy, 0.0))
         if abs(rad - 0.5 * p.outer_diameter) > 0.15 * 0.5 * p.outer_diameter:
             return None
@@ -917,7 +918,7 @@ class SceneEstimator:
         own = cv2.morphologyEx(own.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)).astype(bool) & d.mask
         if own.sum() < 0.2 * d.area or own.sum() < 30:
             return d
-        n, lab, stats, _c = cv2.connectedComponentsWithStats(own.astype(np.uint8), connectivity=8)
+        (n, lab, stats, _c) = cv2.connectedComponentsWithStats(own.astype(np.uint8), connectivity=8)
         if n > 2:
             own = lab == 1 + int(np.argmax(stats[1:, 4]))
         d2 = Det(d.cam, kind, {kind: 1.0}, d.x0, d.y0, d.w, d.h, own, d.care & ~(d.mask & ~own), int(own.sum()), np.array([np.nonzero(own)[1].mean() + d.x0, np.nonzero(own)[0].mean() + d.y0]), d.clipped)
@@ -927,8 +928,8 @@ class SceneEstimator:
     def _refine_one(self, cams, dets, pp: PartEstimate, fixture, radius, reidentify: bool=False):
         kind = KIT[pp.part].kind
         cl = []
-        for c, ds in dets.items():
-            best, bd = (None, radius + REFINE_KIND_PENALTY)
+        for (c, ds) in dets.items():
+            (best, bd) = (None, radius + REFINE_KIND_PENALTY)
             for d in ds:
                 w = cams[c].to_plane(d.centroid[None], _KIND_Z[kind])[0]
                 dist = float(np.linalg.norm(w[:2] - pp.pos[:2]))
@@ -936,7 +937,7 @@ class SceneEstimator:
                     continue
                 score = dist + REFINE_KIND_PENALTY * (1.0 - d.kind_prob.get(kind, 0.0))
                 if score < bd:
-                    best, bd = (d, score)
+                    (best, bd) = (d, score)
             if best is not None:
                 cl.append(best)
         if not cl:
@@ -961,7 +962,7 @@ class SceneEstimator:
             r = self._soft_polish(cams, cl, fixture, r)
         if reidentify and r is not None:
             kind = KIT[pp.part].kind
-            others = [pid for pid, q in KIT.items() if q.kind == kind]
+            others = [pid for (pid, q) in KIT.items() if q.kind == kind]
             r_all = self._safe_fit(cams, cl, fixture, part_ids=others, prior=pp, use_clipped=True)
             if r_all is not None and r_all[0].part != pp.part and (r_all[1].cost < r[1].cost - REIDENTIFY_MARGIN):
                 r = r_all
@@ -986,8 +987,8 @@ class SceneEstimator:
         if hasattr(self.segmenter, 'label_views'):
             labs = self.segmenter.label_views(images)
             return {c: labs[c] for c in views}
-        labs, _ = self.segmenter([images[c] for c in views])
-        return {c: labs[i] for i, c in enumerate(views)}
+        (labs, _) = self.segmenter([images[c] for c in views])
+        return {c: labs[i] for (i, c) in enumerate(views)}
 _DEFAULT: SceneEstimator | None = None
 
 def refine(images: dict, proprio: dict, prior: SceneEstimate, focus=None, reidentify: bool=False) -> SceneEstimate:
@@ -1054,23 +1055,23 @@ def refine_fixture(images: dict, proprio: dict, prior: SceneEstimate, segment_ro
             return (np.asarray(prior.fixture_xy, float), float(prior.fixture_yaw), 0.0)
         from .fixture import FIT_BIAS_LOCAL, FixtureFitter
         fitter = FixtureFitter([(cam, mask, valid.astype(np.uint8))], scale=0.5)
-        bx, by = FIT_BIAS_LOCAL
+        (bx, by) = FIT_BIAS_LOCAL
         y0 = float(prior.fixture_yaw)
-        c, s = (math.cos(y0), math.sin(y0))
+        (c, s) = (math.cos(y0), math.sin(y0))
         x0 = np.array([prior.fixture_xy[0] + (c * bx - s * by), prior.fixture_xy[1] + (s * bx + c * by), y0])
         r = minimize(fitter.cost, x0, method='Nelder-Mead', options=dict(initial_simplex=[x0, x0 + [0.004, 0, 0], x0 + [0, 0.004, 0], x0 + [0, 0, 0.02]], xatol=0.0002, fatol=1e-05, maxiter=120))
         fine = FixtureFitter([(cam, mask, valid.astype(np.uint8))], scale=1.0)
         x1 = r.x
         r = minimize(fine.cost, x1, method='Nelder-Mead', options=dict(initial_simplex=[x1, x1 + [0.0015, 0, 0], x1 + [0, 0.0015, 0], x1 + [0, 0, 0.006]], xatol=0.0001, fatol=1e-05, maxiter=120))
-        x, y, yaw = r.x
-        c, s = (math.cos(yaw), math.sin(yaw))
-        x, y = (x - (c * bx - s * by), y - (s * bx + c * by))
+        (x, y, yaw) = r.x
+        (c, s) = (math.cos(yaw), math.sin(yaw))
+        (x, y) = (x - (c * bx - s * by), y - (s * bx + c * by))
         moved = math.hypot(x - prior.fixture_xy[0], y - prior.fixture_xy[1])
         from .fixture import render_fixture
         from .kit import fixture_points
         full = 0.0
         for pts in fixture_points(*r.x):
-            uv, zc = cam.project(pts)
+            (uv, zc) = cam.project(pts)
             if (zc > 0.01).all():
                 full += cv2.contourArea(cv2.convexHull(uv.astype(np.float32)))
         seen = np.count_nonzero(render_fixture(cam, r.x).astype(bool) & valid)

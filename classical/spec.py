@@ -25,7 +25,7 @@ class TaskSpec:
     notes: str = ''
 
     def to_engine_json(self, task_id: str='twin') -> dict:
-        return {'task_id': task_id, 'parts': [{'id': p.id, 'part': p.part} for p in self.parts], 'goals': [{k: v for k, v in (('part', g.part), ('seat', g.seat), ('on', g.on), ('pose', g.pose)) if v} for g in self.goals], 'decoys': [{'part': d, 'not_in': []} for d in self.decoys], 'ordered': self.ordered}
+        return {'task_id': task_id, 'parts': [{'id': p.id, 'part': p.part} for p in self.parts], 'goals': [{k: v for (k, v) in (('part', g.part), ('seat', g.seat), ('on', g.on), ('pose', g.pose)) if v} for g in self.goals], 'decoys': [{'part': d, 'not_in': []} for d in self.decoys], 'ordered': self.ordered}
 
 @dataclass
 class PartEstimate:

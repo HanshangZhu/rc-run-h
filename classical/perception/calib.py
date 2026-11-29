@@ -32,12 +32,12 @@ def calibrate_side(cam0: Camera, fixture_mask: np.ndarray, fixture_pose, points=
             if points:
                 xyz = np.array([q[0] for q in points])
                 uv = np.array([q[1] for q in points])
-                pr, _ = cam.project(xyz)
+                (pr, _) = cam.project(xyz)
                 err = np.linalg.norm(pr - uv, axis=1)
                 c += point_weight * float(np.mean(np.minimum(err, 30.0)))
             return c
         return cost
-    a, b = (np.radians(1.0), 0.01)
+    (a, b) = (np.radians(1.0), 0.01)
     p0 = np.zeros(6)
     coarse = make_cost(0.25)
     c0 = coarse(p0)
@@ -49,16 +49,16 @@ def calibrate_side(cam0: Camera, fixture_mask: np.ndarray, fixture_pose, points=
         if de.fun < c0:
             p0 = de.x
     elif c0 > 0.08:
-        best_c, best_p = (c0, p0)
+        (best_c, best_p) = (c0, p0)
         for ax in np.radians(np.arange(-12.0, 12.1, 1.5)):
             for ay in np.radians(np.arange(-12.0, 12.1, 1.5)):
                 q = np.array([ax, ay, 0.0, 0.0, 0.0, 0.0])
                 cq = coarse(q)
                 if cq < best_c:
-                    best_c, best_p = (cq, q)
+                    (best_c, best_p) = (cq, q)
         p0 = best_p
     best = None
-    for sc, steps in ((0.25, (a, b)), (scale, (0.3 * a, 0.3 * b)), (1.0, (0.1 * a, 0.1 * b))):
+    for (sc, steps) in ((0.25, (a, b)), (scale, (0.3 * a, 0.3 * b)), (1.0, (0.1 * a, 0.1 * b))):
         cost = make_cost(sc)
         simplex = [p0] + [p0 + np.eye(6)[i] * (steps[0] if i < 3 else steps[1]) for i in range(6)]
         best = minimize(cost, p0, method='Nelder-Mead', options=dict(initial_simplex=simplex, xatol=1e-05, fatol=1e-05, maxiter=400 if sc < 1 else 300))
@@ -71,15 +71,15 @@ def robot_pieces() -> list[np.ndarray]:
     if _ROBOT is None:
         from pathlib import Path
         z = np.load(Path(__file__).resolve().parent / 'assets' / 'robot_home.npz')
-        pts, lens = (z['points'].astype(float), z['lens'])
+        (pts, lens) = (z['points'].astype(float), z['lens'])
         _ROBOT = np.split(pts, np.cumsum(lens)[:-1])
     return _ROBOT
 
 def render_robot(cam: Camera, scale: float=1.0) -> np.ndarray:
-    h, w = (int(round(cam.h * scale)), int(round(cam.w * scale)))
+    (h, w) = (int(round(cam.h * scale)), int(round(cam.w * scale)))
     out = np.zeros((h, w), np.uint8)
     for pts in robot_pieces():
-        uv, z = cam.project(pts)
+        (uv, z) = cam.project(pts)
         if (z <= 0.02).any():
             continue
         hull = cv2.convexHull((((uv + 0.5) * scale - 0.5) * 16).astype(np.int32))

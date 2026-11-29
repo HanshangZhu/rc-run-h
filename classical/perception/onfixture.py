@@ -7,8 +7,8 @@ from .kit import KIT
 from .partmodel import _HEAD_DOWN, body_pieces, start_pose
 MM = 0.001
 TRAY_FLOOR = 0.004
-TRAY_X, TRAY_Y = ((-0.121, -0.026), (-0.111, 0.111))
-BLOCK_X, BLOCK_Y, BLOCK_TOP = ((-0.026, 0.125), (-0.115, 0.115), 0.115)
+(TRAY_X, TRAY_Y) = ((-0.121, -0.026), (-0.111, 0.111))
+(BLOCK_X, BLOCK_Y, BLOCK_TOP) = ((-0.026, 0.125), (-0.115, 0.115), 0.115)
 _HEAD_UP = np.array([math.cos(-math.pi / 4), 0.0, math.sin(-math.pi / 4), 0.0])
 
 @dataclass(frozen=True)
@@ -22,31 +22,31 @@ class SeatGeom:
 SEATS = (SeatGeom('bore_m24', 'bore', (0.0072, 0.086), 0.028, 0.008, 0.04), SeatGeom('bore_m16', 'bore', (0.0072, 0.0035), 0.02, 0.008, 0.06), SeatGeom('bore_m30', 'bore', (0.0072, -0.0825), 0.035, 0.008, 0.01), SeatGeom('hex_m30', 'pocket', (0.07735, 0.0775), 0.051, 0.004, 0.102), SeatGeom('hex_m36', 'pocket', (0.07735, -0.005), 0.06, 0.004, 0.1), SeatGeom('hex_m24', 'pocket', (0.07735, -0.0825), 0.041, 0.004, 0.105))
 
 def to_local(fixture, xy) -> np.ndarray:
-    x, y, yaw = fixture
-    c, s = (math.cos(yaw), math.sin(yaw))
-    dx, dy = (xy[0] - x, xy[1] - y)
+    (x, y, yaw) = fixture
+    (c, s) = (math.cos(yaw), math.sin(yaw))
+    (dx, dy) = (xy[0] - x, xy[1] - y)
     return np.array([c * dx + s * dy, -s * dx + c * dy])
 
 def to_world(fixture, lxy) -> np.ndarray:
-    x, y, yaw = fixture
-    c, s = (math.cos(yaw), math.sin(yaw))
+    (x, y, yaw) = fixture
+    (c, s) = (math.cos(yaw), math.sin(yaw))
     return np.array([x + c * lxy[0] - s * lxy[1], y + s * lxy[0] + c * lxy[1]])
 
 def in_tray(fixture, xy, margin: float=0.0) -> bool:
-    lx, ly = to_local(fixture, xy)
+    (lx, ly) = to_local(fixture, xy)
     return TRAY_X[0] - margin <= lx <= TRAY_X[1] + margin and TRAY_Y[0] - margin <= ly <= TRAY_Y[1] + margin
 
 def on_block(fixture, xy, margin: float=0.0) -> bool:
-    lx, ly = to_local(fixture, xy)
+    (lx, ly) = to_local(fixture, xy)
     return BLOCK_X[0] - margin <= lx <= BLOCK_X[1] + margin and BLOCK_Y[0] - margin <= ly <= BLOCK_Y[1] + margin
 
 def tray_pose(part_id: str, start: str, x: float, y: float, yaw: float):
-    pos, q = start_pose(KIT[part_id], start, x, y, yaw)
+    (pos, q) = start_pose(KIT[part_id], start, x, y, yaw)
     return (pos + np.array([0.0, 0.0, TRAY_FLOOR]), q)
 
 def seated_pose(part_id: str, seat: SeatGeom, fixture, dx: float=0.0, dy: float=0.0, dyaw: float=0.0, washer_under: float=0.0):
     p = KIT[part_id]
-    sx, sy = to_world(fixture, seat.xy)
+    (sx, sy) = to_world(fixture, seat.xy)
     fyaw = fixture[2]
     if p.kind == 'bolt' and seat.kind == 'bore':
         if washer_under > 0:

@@ -14,7 +14,7 @@ TCP_SPEED_MAX = 0.6
 assert TCP_SPEED_MAX < TCP_SPEED_LIMIT and TCP_SPEED_MAX < ELBOW_SPEED_LIMIT
 PAD_DEPTH = 0.1
 TIP_DEPTH = 0.132
-OPEN, CLOSED = (0.8, 0.0)
+(OPEN, CLOSED) = (0.8, 0.0)
 JOINT_MARGIN = 0.02
 TABLE_GUARD = 0.022
 BOX_BODIES = ('shoulder_link', 'upper_arm_link', 'forearm_link', 'wrist_1_link', 'wrist_2_link', 'wrist_3_link', 'tool0')
@@ -89,6 +89,7 @@ def gap_for_grip(cmd: float) -> float:
     t = _GRIP_TABLE[1:]
     return float(np.interp(cmd, t[:, 0], t[:, 1]))
 SIM_GRIP_SETTLED = False
+IDLE_SLOW = 0.0005
 SIM_GRIP_CLEAR = False
 RELEASE_CLEAR = 0.005
 
@@ -121,7 +122,7 @@ PRECLOSE_LAT = 0.002
 def preclose_near(sim, target) -> bool:
     if not SIM_GRIP_PRECLOSE or target is None:
         return False
-    pos, R = target
+    (pos, R) = target
     sid = sim.model.site(emb.GRIPPERFRAME).id
     p = np.asarray(sim.data.site_xpos[sid], float)
     a = np.asarray(R, float)[:, 2]
@@ -137,7 +138,7 @@ def finger_depths(width: float) -> tuple[float, float]:
     return (0.5 * (tip + top), tip)
 
 def down_R(yaw: float) -> np.ndarray:
-    c, s = (math.cos(yaw), math.sin(yaw))
+    (c, s) = (math.cos(yaw), math.sin(yaw))
     return np.array([[-s, c, 0.0], [c, s, 0.0], [0.0, 0.0, -1.0]])
 
 def tilted_R(approach, open_dir) -> np.ndarray:
@@ -157,7 +158,7 @@ def rot_err(R_target: np.ndarray, R: np.ndarray) -> np.ndarray:
     if angle < 1e-06:
         return v
     if s < 1e-06:
-        w, V = np.linalg.eigh(0.5 * (Re + Re.T))
+        (w, V) = np.linalg.eigh(0.5 * (Re + Re.T))
         axis = V[:, np.argmax(w)]
         return axis * angle
     return v / s * angle
@@ -210,7 +211,7 @@ class Kin:
         return np.vstack([self._jp[:, self.dofs], self._jr[:, self.dofs]])
 
     def ik_step(self, q, pos, R, *, damping: float=0.03, rot_weight: float=0.3, max_lin: float | None=None, max_ang: float | None=None) -> np.ndarray:
-        p, Rq = self.fk(q)
+        (p, Rq) = self.fk(q)
         e_p = np.asarray(pos, float) - p
         e_r = rot_err(R, Rq) if R is not None else np.zeros(3)
         if max_lin is not None and np.linalg.norm(e_p) > max_lin:
@@ -230,7 +231,7 @@ class Kin:
         q = np.array(q0, float)
         for _ in range(iters):
             q = np.clip(q + self.ik_step(q, pos, R, max_lin=0.05, max_ang=0.2), self.q_lo, self.q_hi)
-            p, Rq = self.fk(q)
+            (p, Rq) = self.fk(q)
             if np.linalg.norm(p - pos) < tol_pos and (R is None or np.linalg.norm(rot_err(R, Rq)) < tol_rot):
                 return (q, True)
         return (q, False)
@@ -269,7 +270,7 @@ class Kin:
         if data is None:
             self._set(q)
         pts = d.xpos[self.box_bodies] - d.xpos[self.base_body]
-        return float(min(((sign * (pts[:, axis] - bound)).min() for axis, bound, sign in BOX_PLANES)))
+        return float(min(((sign * (pts[:, axis] - bound)).min() for (axis, bound, sign) in BOX_PLANES)))
 
     def flange_speed(self, q, dq) -> float:
         self._set(q)
@@ -284,20 +285,20 @@ class Kin:
             dq *= max_dq / m
         q = np.asarray(q, float)
         dq = np.clip(q + dq, self.q_lo, self.q_hi) - q
-        tcp, elbow = self.speeds(q + dq, dq)
+        (tcp, elbow) = self.speeds(q + dq, dq)
         top = max(tcp, elbow)
         if top > speed_max:
             dq *= speed_max / top
         fl = self.flange_speed(q + dq, dq)
         if fl > FLANGE_SPEED_MAX:
             dq *= FLANGE_SPEED_MAX / fl
-        for measure, floor in ((self.body_clearance, TABLE_GUARD), (self.box_margin, BOX_MARGIN)):
+        for (measure, floor) in ((self.body_clearance, TABLE_GUARD), (self.box_margin, BOX_MARGIN)):
             after = measure(q + dq)
             if after < floor:
                 now = measure(q)
                 eps = 0.0001
                 grad = np.array([(measure(q + eps * e) - now) / eps for e in np.eye(6)])
-                gd, gg = (float(grad @ dq), float(grad @ grad))
+                (gd, gg) = (float(grad @ dq), float(grad @ grad))
                 if gd < 0.0 and gg > 1e-12:
                     slide = dq - gd / gg * grad
                     if float(slide @ dq) >= SLIDE_COS * float(dq @ dq) and measure(q + slide) >= min(floor, now) - 0.0001:
@@ -311,7 +312,7 @@ class Kin:
         return dq
 
 def nearest_yaw(kin: Kin, q, yaw: float) -> float:
-    _p, R = kin.fk(q)
+    (_p, R) = kin.fk(q)
     cur = math.atan2(R[1, 1], R[0, 1])
     a = wrap(yaw - cur)
     return yaw if abs(a) <= math.pi / 2 else wrap(yaw + math.pi)
@@ -370,20 +371,20 @@ class MoveTo(Phase):
 
     def reset(self):
         super().reset()
-        self._blocked, self._best, self._since, self._fc = (0, 1000000000.0, 0, None)
+        (self._blocked, self._best, self._since, self._fc) = (0, 1000000000.0, 0, None)
 
     def step(self, ex, sim):
         q = q_ref(sim, ex.ref)
-        pos, R = self.target_fn(sim)
+        (pos, R) = self.target_fn(sim)
         if self.grip_fn is not None:
             self.grip = float(self.grip_fn(sim))
-        p, Rq = ex.kin.fk(q)
-        e_p, e_r = (pos - p, rot_err(R, Rq) if R is not None else np.zeros(3))
-        dp, dr = (np.linalg.norm(e_p), np.linalg.norm(e_r))
+        (p, Rq) = ex.kin.fk(q)
+        (e_p, e_r) = (pos - p, rot_err(R, Rq) if R is not None else np.zeros(3))
+        (dp, dr) = (np.linalg.norm(e_p), np.linalg.norm(e_r))
         lag = np.max(np.abs(measured_q(sim) - q))
         self._blocked = self._blocked + 1 if lag > 0.07 else 0
         if dp < self._best - 0.0002:
-            self._best, self._since = (dp, 0)
+            (self._best, self._since) = (dp, 0)
         else:
             self._since += 1
         if self._blocked >= 6 or (self._since >= 6 and dp < 2 * self.tol_pos and (dr < 2 * self.tol_rot)):
@@ -397,7 +398,7 @@ class MoveTo(Phase):
                 return (ZERO.copy(), self.grip, True)
             if self._fc is not None:
                 d = np.asarray(pos, float) - self._fc
-                n, run = (float(np.linalg.norm(d)), self.vmax * CONTROL_DT)
+                (n, run) = (float(np.linalg.norm(d)), self.vmax * CONTROL_DT)
                 if n <= run:
                     self._fc = None
                 else:
@@ -450,8 +451,8 @@ class MoveJTo(Phase):
     def step(self, ex, sim):
         q = q_ref(sim, ex.ref)
         if self.t == 0:
-            pos, R = self.target_fn(sim)
-            qg, ok = ex.kin.solve_ik(q, pos, R, iters=300, tol_pos=0.004, tol_rot=0.03)
+            (pos, R) = self.target_fn(sim)
+            (qg, ok) = ex.kin.solve_ik(q, pos, R, iters=300, tol_pos=0.004, tol_rot=0.03)
             self._goal = qg if ok else None
         g = self.grip if self.grip_fn is None else float(self.grip_fn(sim))
         if self._goal is None:
@@ -474,7 +475,7 @@ class Grip(Phase):
 
     def reset(self):
         super().reset()
-        self._last, self._still = (-1.0, 0)
+        (self._last, self._still) = (-1.0, 0)
         self._v_last = None
 
     def step(self, ex, sim):
@@ -554,7 +555,7 @@ class PhaseExpert:
 
     def _advance(self) -> None:
         if self._jump is not None:
-            label, self._jump = (self._jump, None)
+            (label, self._jump) = (self._jump, None)
             if self.retries < self.max_retries:
                 self.retries += 1
                 names = [p.name for p in self.phases]
@@ -574,7 +575,7 @@ class PhaseExpert:
             self.phases[self.i].reset()
 
     def _on_fixture(self, sim) -> bool:
-        m, d = (sim.model, sim.data)
+        (m, d) = (sim.model, sim.data)
         if not hasattr(self, '_fix_ids'):
             root = m.body_rootid[m.body('base_link').id]
             self._robot_root = root
@@ -582,7 +583,7 @@ class PhaseExpert:
         if not self._fix_ids:
             return False
         for c in d.contact[:d.ncon]:
-            b1, b2 = (m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2])
+            (b1, b2) = (m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2])
             if b1 in self._fix_ids and m.body_rootid[b2] == self._robot_root or (b2 in self._fix_ids and m.body_rootid[b1] == self._robot_root):
                 return True
         return False
@@ -621,7 +622,7 @@ class PhaseExpert:
             if self.done:
                 return (ZERO.copy(), OPEN)
             ph = self.phases[self.i]
-            dq, g, fin = ph.step(self, sim)
+            (dq, g, fin) = ph.step(self, sim)
             ph.t += 1
             if not fin and ph.t >= ph.max_steps:
                 self.timeouts.append(ph.name)
@@ -629,6 +630,8 @@ class PhaseExpert:
             if not fin:
                 dq = self._anti_windup(sim, np.clip(dq, -MAX_DQ, MAX_DQ))
                 idle = moved < 0.002 and g_still and (abs(float(g) - getattr(self, '_g_last', float(g))) < 1e-06)
+                if idle and getattr(ph, 'stall_guard_only', False):
+                    idle = moved < IDLE_SLOW
                 if not idle:
                     self._idle = 0
                 elif not counted:

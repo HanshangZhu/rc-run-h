@@ -19,7 +19,7 @@ SORT_FAST_NEAR = 0.035
 def _slot_xy(sim, goal) -> np.ndarray:
     env = sim.env
     slots = env._tray_slots()
-    pos, _q = env.seated_pose(goal, *slots.get(goal.part, (0, 1)))
+    (pos, _q) = env.seated_pose(goal, *slots.get(goal.part, (0, 1)))
     return np.array(pos[:2], float)
 TRAY_BLOCK_CLEAR = 0.0
 TRAY_BLOCK_CLEAR_FLAT = 0.0
@@ -30,17 +30,17 @@ def _away_from_block(tray, xy, sim=None, part: str | None=None) -> np.ndarray:
         clear = TRAY_BLOCK_CLEAR_FLAT
     if not clear:
         return np.asarray(xy, float)
-    _long, inward = _tray_axes(tray)
+    (_long, inward) = _tray_axes(tray)
     return np.asarray(xy, float) - clear * inward[:2]
 
 def _tray_axes(tray):
-    c, s = (math.cos(tray.yaw), math.sin(tray.yaw))
+    (c, s) = (math.cos(tray.yaw), math.sin(tray.yaw))
     return (np.array([-s, c, 0.0]), np.array([c, s, 0.0]))
 
 class SortSkill:
 
     def __init__(self, ex, sim, goal, pick, prefix: str=''):
-        self.ex, self.goal, self.pick, self.prefix = (ex, goal, pick, prefix)
+        (self.ex, self.goal, self.pick, self.prefix) = (ex, goal, pick, prefix)
         self.name = goal.part
         self.tray = sim.env.seats['tray']
 
@@ -55,7 +55,7 @@ class SortSkill:
 
     def _yaw(self, sim, R) -> float:
         cur = math.atan2(R[1, 1], R[0, 1])
-        long_dir, _in = _tray_axes(self.tray)
+        (long_dir, _in) = _tray_axes(self.tray)
         long_yaw = math.atan2(long_dir[1], long_dir[0])
         a = main_axis(sim, self.name)
         if part_of(sim, self.name).shape == 'bolt' and abs(float(a[2])) < 0.97:
@@ -74,17 +74,17 @@ class SortSkill:
         return live
 
     def still_held(self, sim) -> bool:
-        p, _R = self._tcp(sim)
+        (p, _R) = self._tcp(sim)
         return lowest_z(sim, self.name) > 0.05 and np.linalg.norm(p[:2] - self._centre(sim)[:2]) < 0.1
 
     def _carry(self, sim):
-        p, R = self._tcp(sim)
+        (p, R) = self._tcp(sim)
         xy = _slot_xy(sim, self.goal) + self._offset_xy(sim, p, R)
         return (np.array([xy[0], xy[1], LIFT_Z]), down_R(self._yaw(sim, R)))
 
     def _lower(self, sim):
         if self.ex.phases[self.ex.i].t == 0:
-            p, R = self._tcp(sim)
+            (p, R) = self._tcp(sim)
             xy = _slot_xy(sim, self.goal) + self._offset_xy(sim, p, R)
             z = self.tray.floor_z + RELEASE_GAP + (p[2] - lowest_z(sim, self.name))
             width = self.pick.held.width if self.pick.held else 0.03
@@ -94,7 +94,7 @@ class SortSkill:
 
     def _retreat(self, sim):
         if self.ex.phases[self.ex.i].t == 0:
-            p, R = self._tcp(sim)
+            (p, R) = self._tcp(sim)
             self._ret = (np.array([p[0], p[1], LIFT_Z]), R.copy())
         return self._ret
 
@@ -114,7 +114,7 @@ def _frame_map(a_from, b_from, a_to, b_to) -> np.ndarray:
 class StandSkill(SortSkill):
 
     def _final_R(self, sim):
-        p, R = self._tcp(sim)
+        (p, R) = self._tcp(sim)
         head_w = main_axis(sim, self.name)
         a_g = R.T @ head_w
         if abs(float(a_g[2])) > 0.97:
@@ -127,17 +127,17 @@ class StandSkill(SortSkill):
             Rot = np.eye(3) + math.sin(tilt) * K + (1 - math.cos(tilt)) * K @ K
             return (Rot @ R, True)
         if getattr(self, '_n', None) is None:
-            long_dir, inward = _tray_axes(self.tray)
+            (long_dir, inward) = _tray_axes(self.tray)
             self._n = inward
         return (_frame_map(a_g, np.array([0.0, 0.0, 1.0]), np.array([0.0, 0.0, -1.0]), self._n), False)
 
     def _target(self, sim, lift: float):
-        p, R = self._tcp(sim)
-        pos, _ = sim.part_pose(self.name)
+        (p, R) = self._tcp(sim)
+        (pos, _) = sim.part_pose(self.name)
         p_rel = R.T @ (pos - p)
         if self.pick.held is not None and np.linalg.norm(p_rel) > 0.2:
             p_rel = self.pick.held.p_rel
-        Rf, topdown = self._final_R(sim)
+        (Rf, topdown) = self._final_R(sim)
         seat_xy = _slot_xy(sim, self.goal)
         part = part_of(sim, self.name)
         z = self.tray.floor_z + 0.5 * (part.length + part.head_height) + STAND_GAP + lift
@@ -145,8 +145,8 @@ class StandSkill(SortSkill):
         return (want - Rf @ p_rel, Rf)
 
     def _carry(self, sim):
-        p, R = self._tcp(sim)
-        tgt, Rf = self._target(sim, 0.0)
+        (p, R) = self._tcp(sim)
+        (tgt, Rf) = self._target(sim, 0.0)
         tgt[2] = max(tgt[2], LIFT_Z - 0.05)
         return (tgt, Rf)
 
@@ -157,7 +157,7 @@ class StandSkill(SortSkill):
 
     def _backoff(self, sim):
         if self.ex.phases[self.ex.i].t == 0:
-            p, R = self._tcp(sim)
+            (p, R) = self._tcp(sim)
             self._bo = (p - 0.07 * R[:, 2], R.copy())
         return self._bo
 
@@ -165,17 +165,17 @@ class StandSkill(SortSkill):
         P = self.prefix
         return [MoveTo(P + 'stand:carry', self._carry, CLOSED, vmax=0.25, wmax=1.2, tol_pos=0.008, tol_rot=0.04, max_steps=300, grip_fn=self.pick.hold), Check(P + 'stand:held', self.still_held, on_fail=self.pick.prefix + 'pick:hover', grip_fn=self.pick.hold), MoveTo(P + 'stand:lower', self._lower, CLOSED, vmax=0.06, tol_pos=0.003, tol_rot=0.03, max_steps=200, grip_fn=self.pick.hold), Wait(P + 'stand:steady', 4, CLOSED, grip_fn=self.pick.hold), Grip(P + 'stand:release', OPEN, min_steps=6, max_steps=30), Wait(P + 'stand:settle', 4, OPEN), MoveTo(P + 'stand:backoff', self._backoff, OPEN, vmax=0.08, tol_pos=0.006, tol_rot=0.1, max_steps=100), MoveTo(P + 'stand:retreat', self._retreat, OPEN, vmax=0.15, tol_pos=0.01, tol_rot=0.1, max_steps=120)]
 SORT_CANON = {'bolt': 'bolt_head_down', 'nut': 'nut_flat', 'washer': 'washer_flat'}
-HOVER_FLAT, DROP_FLAT = (0.06, 0.034)
-HOVER_BOLT, DROP_BOLT = (0.05, 0.044)
+(HOVER_FLAT, DROP_FLAT) = (0.06, 0.034)
+(HOVER_BOLT, DROP_BOLT) = (0.05, 0.044)
 
 def _tray_heading(tray) -> float:
-    long_dir, _in = _tray_axes(tray)
+    (long_dir, _in) = _tray_axes(tray)
     return math.atan2(long_dir[1], long_dir[0])
 
 def robot_fixture_clearance(kin, sim, q) -> float:
     from . import camcheck
     kin.fk(q)
-    m, d = (kin.model, kin.data)
+    (m, d) = (kin.model, kin.data)
     g = getattr(kin, '_near_geoms', None)
     if g is None:
         g = np.array([i for i in kin.guard_geoms if m.geom_rbound[i] < 0.1], int)
@@ -194,14 +194,14 @@ def _stand_reorient_cls():
             from . import camcheck
             env = sim.env
             fx = env.fixture_pose
-            p, R = _tcp_meas(self.ex, sim)
-            pos, _ = sim.part_pose(self.name)
+            (p, R) = _tcp_meas(self.ex, sim)
+            (pos, _) = sim.part_pose(self.name)
             p_rel = R.T @ (pos - p)
             q0 = q_ref(sim, self.ex.ref)
             others = [n for n in env._parts if n != self.name and (n in {tp.name for tp in env.task.parts} or n in env.active_clutter)]
             r_part = 0.5 * self.part.across_flats + 0.02
             half_len = 0.5 * (self.part.length + self.part.head_height)
-            best, best_s = (None, -math.inf)
+            (best, best_s) = (None, -math.inf)
             for out in (0.15, 0.22, 0.29):
                 for along in (0.0, -0.06, 0.06):
                     xy = np.array(fx.to_world((0.125 + out, along)))
@@ -221,15 +221,15 @@ def _stand_reorient_cls():
                             cam = camcheck.cam_clearance_at(sim, tgt, Rn)
                             if cam < 0.03:
                                 continue
-                            sc, hard = (0.0, cam >= 0.06)
+                            (sc, hard) = (0.0, cam >= 0.06)
                             qp = q0
                             for up in (0.12, 0.06, 0.0):
-                                qs, ok = self.ex.kin.solve_ik(qp, tgt + np.array([0.0, 0.0, up]), Rn, iters=120, tol_pos=0.003, tol_rot=0.03)
+                                (qs, ok) = self.ex.kin.solve_ik(qp, tgt + np.array([0.0, 0.0, up]), Rn, iters=120, tol_pos=0.003, tol_rot=0.03)
                                 qp = qs
                                 if not ok:
                                     sc = -math.inf
                                     break
-                                box, table = (self.ex.kin.box_margin(qs), self.ex.kin.body_clearance(qs))
+                                (box, table) = (self.ex.kin.box_margin(qs), self.ex.kin.body_clearance(qs))
                                 wc = robot_fixture_clearance(self.ex.kin, sim, qs)
                                 hard = hard and box >= 0.05 and (table >= 0.025) and (wc >= self.WRIST_CLEAR)
                                 sc += min(box, 0.05) * 10 + min(table - 0.025, 0.0) * 100 + min(wc - self.WRIST_CLEAR, 0.0) * 200
@@ -239,9 +239,9 @@ def _stand_reorient_cls():
                             sc += min(cam - 0.06, 0.0) * 100 + min(cam, 0.12) * 5 - 0.5 * face
                             sc -= 2.0 * out + 5.0 * (lift - 0.004)
                             if sc > best_s:
-                                best, best_s = ((xy, n, lift), sc)
+                                (best, best_s) = ((xy, n, lift), sc)
                             if hard and face <= 0.0:
-                                self._mem['stage'], self._mem['n'], self._mem['stage_lift'] = (xy, n, lift)
+                                (self._mem['stage'], self._mem['n'], self._mem['stage_lift']) = (xy, n, lift)
                                 return
                             if hard:
                                 break
@@ -249,11 +249,11 @@ def _stand_reorient_cls():
                 xy = staging_xy(sim, self.name, r_part)
                 to_fx = np.append(np.array([fx.x, fx.y]) - p[:2], 0.0)
                 best = (xy, to_fx / np.linalg.norm(to_fx), 0.004)
-            self._mem['stage'], self._mem['n'], self._mem['stage_lift'] = best
+            (self._mem['stage'], self._mem['n'], self._mem['stage_lift']) = best
 
         def _backoff(self, sim):
             if self.ex.phases[self.ex.i].t == 0:
-                p, R = _tcp(self.ex, sim)
+                (p, R) = _tcp(self.ex, sim)
                 side = abs(float(R[2, 2])) < 0.5
                 up = np.array([0.0, 0.0, 0.03 if side else 0.0])
                 self._mem['bo'] = (p - 0.07 * R[:, 2] + up, R.copy())
@@ -265,7 +265,7 @@ def _stand_reorient_cls():
 
         def _stand_up_phases(self):
             ph = super()._stand_up_phases()
-            for k, x in enumerate(ph):
+            for (k, x) in enumerate(ph):
                 if x.name.endswith('stage:lower'):
                     ph[k] = MoveUntil(x.name, x.target_fn, CLOSED, vmax=x.vmax, tol_pos=x.tol_pos, tol_rot=x.tol_rot, max_steps=120, grip_fn=x.grip_fn, done_fn=self._down)
                 elif x.name.endswith('stage:backoff'):
@@ -289,7 +289,7 @@ class OpenUntil(Phase):
 class CloseGrip(Grip):
 
     def step(self, ex, sim):
-        dq, g, done = super().step(ex, sim)
+        (dq, g, done) = super().step(ex, sim)
         if not done and self.t >= self.min_steps and (self._still >= 1):
             return (ZERO.copy(), g, True)
         return (dq, g, done)
@@ -339,26 +339,26 @@ class FastDescend(MoveTo):
     def step(self, ex, sim):
         fast = False
         if self.v_fast > self.vmax and self.t >= self.slow_steps and (self._last is not None):
-            p, _R = ex.kin.fk(q_ref(sim, ex.ref))
+            (p, _R) = ex.kin.fk(q_ref(sim, ex.ref))
             fast = float(np.linalg.norm(self._last - p)) > self.near
-        fn, v0 = (self.target_fn, self.vmax)
+        (fn, v0) = (self.target_fn, self.vmax)
 
         def tf(s):
-            pos, R = fn(s)
+            (pos, R) = fn(s)
             self._last = np.array(pos, float)
             return (pos, R)
-        self.target_fn, self.vmax = (tf, self.v_fast if fast else v0)
+        (self.target_fn, self.vmax) = (tf, self.v_fast if fast else v0)
         try:
             return super().step(ex, sim)
         finally:
-            self.target_fn, self.vmax = (fn, v0)
+            (self.target_fn, self.vmax) = (fn, v0)
 
 @dataclass
 class MoveUntil(MoveTo):
     done_fn: Callable = None
 
     def step(self, ex, sim):
-        dq, g, done = super().step(ex, sim)
+        (dq, g, done) = super().step(ex, sim)
         if not done and self.done_fn is not None and self.done_fn(sim):
             return (np.zeros(6), g, True)
         return (dq, g, done)
@@ -377,9 +377,9 @@ def tray_phases(ex, sim, goal, prefix: str, canon_kind: str):
         return (np.array([xy[0], xy[1], tray.floor_z + h]), _tray_heading(tray))
 
     def axis(s):
-        pt, _yaw = hover(s)
+        (pt, _yaw) = hover(s)
         return (pt, np.array([0.0, 0.0, -1.0]))
-    _long, inward = _tray_axes(tray)
+    (_long, inward) = _tray_axes(tray)
     reo = Reorient(ex, sim, goal.part, Canon(canon_kind), hover, prefix, inward=lambda s: inward)
     place = StraightPlace(ex, sim, goal.part, reo, axis, depth, prefix)
     return (no_pause(reo.phases() + place.phases()), reo)
@@ -390,7 +390,7 @@ def sort_phases(ex, sim, goal, prefix: str='g0:'):
     fast = SORT_FAST
 
     def release_z(s, q) -> float:
-        p, _R = ex.kin.fk(q)
+        (p, _R) = ex.kin.fk(q)
         low = lowest_z(s, goal.part)
         hanging = part_of(s, goal.part).shape == 'bolt' and abs(float(main_axis(s, goal.part)[2])) > 0.97
         want = tray.floor_z + (0.006 if hanging else RELEASE_GAP)
@@ -420,19 +420,19 @@ def _sort_fast(ex, goal, tray, reo, phases):
     st: dict = {}
 
     def clear_z(s) -> float:
-        pm, _R = ex.kin.fk(measured_q(s))
+        (pm, _R) = ex.kin.fk(measured_q(s))
         hang = min(0.25, float(pm[2]) - lowest_z(s, goal.part))
         return BLOCK_TOP_Z + SORT_FAST_CLEAR + hang
 
     def lift(s):
         if ex.phases[ex.i].t == 0 or 'lift' not in st:
-            p, R = ex.kin.fk(q_ref(s, ex.ref))
+            (p, R) = ex.kin.fk(q_ref(s, ex.ref))
             st['lift'] = (np.array([p[0], p[1], max(float(p[2]), clear_z(s) + 0.005)]), R.copy())
         return st['lift']
 
     def carry(s):
         ph = ex.phases[ex.i]
-        tgt, R = reo._carry_to_hover(s)
+        (tgt, R) = reo._carry_to_hover(s)
         if ph.name.endswith(':carry') and ph.t == 0:
             st['down'] = False
         if not st.get('down'):
@@ -440,7 +440,7 @@ def _sort_fast(ex, goal, tray, reo, phases):
             up[2] = max(float(up[2]), clear_z(s))
             if SORT_FAST_HIGH:
                 return (up, R)
-            p, Rq = ex.kin.fk(q_ref(s, ex.ref))
+            (p, Rq) = ex.kin.fk(q_ref(s, ex.ref))
             if float(np.linalg.norm(p[:2] - up[:2])) < SORT_FAST_LATCH and float(np.linalg.norm(rot_err(R, Rq))) < 0.15:
                 st['down'] = True
             else:
@@ -456,7 +456,7 @@ def _sort_fast(ex, goal, tray, reo, phases):
         elif isinstance(x, MoveTo) and n.endswith('pick:lift') and n.startswith(reo.P) and (not flat):
             pass
         elif isinstance(x, MoveTo) and n.endswith('pick:lift') and n.startswith(reo.P):
-            x.target_fn, x.vmax, x.settle = (lift, SORT_FAST_LIFT_V, max(x.settle, 0.08))
+            (x.target_fn, x.vmax, x.settle) = (lift, SORT_FAST_LIFT_V, max(x.settle, 0.08))
         elif isinstance(x, MoveTo) and n in (reo.P + 'carry', reo.P + 'hover'):
             x.target_fn = carry
         elif n.startswith('place:') and n.endswith((':drop', ':steady')):

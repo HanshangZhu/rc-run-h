@@ -35,14 +35,14 @@ def warmup():
     sc = SceneEstimate(fixture_xy=np.array([0.66 + 0.1, 0.15 - 0.1]), fixture_yaw=0.0, parts=[PartEstimate(part='bolt_m30x100', pos=np.array([0.72, -0.22, 0.02]), quat=np.array([1.0, 0, 0, 0]))])
     try:
         from rc_engine.tasks.fixture import NOMINAL_POSE
-        sc.fixture_xy, sc.fixture_yaw = (np.array([NOMINAL_POSE.x, NOMINAL_POSE.y]), float(NOMINAL_POSE.yaw))
+        (sc.fixture_xy, sc.fixture_yaw) = (np.array([NOMINAL_POSE.x, NOMINAL_POSE.y]), float(NOMINAL_POSE.yaw))
     except Exception:
         pass
     spec = TaskSpec(parts=[PartRef(id='bolt_m30x100', part='bolt_m30x100', instance=0)], goals=[GoalSpec(part='bolt_m30x100', seat='tray')])
     tw = from_estimate(spec, sc)
     ex = make_expert(tw.sim)
     for _ in range(3):
-        dq, g = ex.act(tw.sim)
+        (dq, g) = ex.act(tw.sim)
         tw.step(dq, g)
     print(f'[classical] warmup {time.time() - t0:.1f} s', flush=True)
 
@@ -72,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(payload)))
-        for k, v in (headers or {}).items():
+        for (k, v) in (headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(payload)
@@ -97,7 +97,7 @@ class Handler(BaseHTTPRequestHandler):
             env = json.loads(self.rfile.read(int(self.headers.get('Content-Length', '0'))) or b'{}')
         except ValueError as exc:
             return self.send_json(400, {'error': f'invalid JSON: {exc}'})
-        ep, step = (env.get('episode_id'), env.get('step'))
+        (ep, step) = (env.get('episode_id'), env.get('step'))
         t0 = time.perf_counter()
         headers = {'X-RC-Episode-Id': str(ep), 'X-RC-Step': str(step)}
         try:

@@ -4,23 +4,23 @@ import numpy as np
 
 def yellow_fraction(img_rgb: np.ndarray, rows: slice=slice(0, 230)) -> float:
     hsv = cv2.cvtColor(img_rgb[rows], cv2.COLOR_RGB2HSV)
-    h, s, v = (hsv[..., 0], hsv[..., 1], hsv[..., 2])
+    (h, s, v) = (hsv[..., 0], hsv[..., 1], hsv[..., 2])
     m = (h >= 18) & (h <= 34) & (s >= 110) & (v >= 120)
     return float(np.mean(m))
 
 def tape_score(img_rgb: np.ndarray) -> float:
     hsv = cv2.cvtColor(img_rgb[:230], cv2.COLOR_RGB2HSV)
-    h, s, v = (hsv[..., 0], hsv[..., 1], hsv[..., 2])
+    (h, s, v) = (hsv[..., 0], hsv[..., 1], hsv[..., 2])
     m = ((h >= 18) & (h <= 34) & (s >= 110) & (v >= 120)).astype(np.uint8)
     if m.sum() < 30:
         return 0.0
-    n, lab, stats, _c = cv2.connectedComponentsWithStats(m, connectivity=8)
+    (n, lab, stats, _c) = cv2.connectedComponentsWithStats(m, connectivity=8)
     small = [i for i in range(1, n) if 15 <= stats[i, 4] <= 1500]
     return float(len(small))
 
 def violet_fraction(img_rgb: np.ndarray) -> float:
     hsv = cv2.cvtColor(img_rgb[:180], cv2.COLOR_RGB2HSV)
-    h, s, v = (hsv[..., 0], hsv[..., 1], hsv[..., 2])
+    (h, s, v) = (hsv[..., 0], hsv[..., 1], hsv[..., 2])
     m = (h >= 125) & (h <= 160) & (s >= 60) & (v >= 60)
     return float(np.mean(m))
 
@@ -41,12 +41,12 @@ def expected_fixture(cam, pose, grow_px: int=60) -> np.ndarray:
 
 def violet_arm(img_left: np.ndarray) -> float:
     hsv = cv2.cvtColor(img_left[0:80, 300:480], cv2.COLOR_RGB2HSV)
-    h, s, v = (hsv[..., 0], hsv[..., 1], hsv[..., 2])
+    (h, s, v) = (hsv[..., 0], hsv[..., 1], hsv[..., 2])
     return float(np.mean((h >= 125) & (h <= 160) & (s >= 50) & (v >= 50)))
 
 def pale_yellow_tape(img_wrist: np.ndarray) -> float:
     hsv = cv2.cvtColor(img_wrist[0:260], cv2.COLOR_RGB2HSV)
-    h, s, v = (hsv[..., 0].astype(int), hsv[..., 1].astype(int), hsv[..., 2].astype(int))
+    (h, s, v) = (hsv[..., 0].astype(int), hsv[..., 1].astype(int), hsv[..., 2].astype(int))
     return float(np.mean((h >= 22) & (h <= 40) & (s >= 30) & (v >= 170)))
 MAYBE_VIOLET = 0.008
 MAYBE_YELLOW = 0.003
@@ -57,27 +57,27 @@ def detect_real(images: dict) -> tuple[bool, dict]:
 
 def real_cyan_mask(img_rgb: np.ndarray, expected: np.ndarray | None=None) -> np.ndarray:
     hsv = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2HSV)
-    h, s, v = (hsv[..., 0].astype(int), hsv[..., 1].astype(int), hsv[..., 2].astype(int))
+    (h, s, v) = (hsv[..., 0].astype(int), hsv[..., 1].astype(int), hsv[..., 2].astype(int))
     strong = ((h >= 84) & (h <= 106) & (s >= 90) & (v >= 70)).astype(np.uint8)
     weak = (h >= 80) & (h <= 110) & (s >= 30) & (v >= 90) | strong.astype(bool)
     weak = cv2.morphologyEx(weak.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    n, lab, stats, _c = cv2.connectedComponentsWithStats(weak, connectivity=8)
+    (n, lab, stats, _c) = cv2.connectedComponentsWithStats(weak, connectivity=8)
     keep = np.zeros(n, bool)
     seeds = np.unique(lab[strong.astype(bool)])
     for i in seeds:
         if i > 0 and stats[i, 4] >= 300:
             keep[i] = True
     if expected is not None:
-        best, best_a = (0, 0)
+        (best, best_a) = (0, 0)
         for i in np.nonzero(keep)[0]:
             a = int(np.count_nonzero((lab == i) & expected))
             if a > best_a:
-                best, best_a = (i, a)
+                (best, best_a) = (i, a)
         keep[:] = False
         if best:
             keep[best] = True
     m = keep[lab].astype(np.uint8)
-    cnts, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    (cnts, _) = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     out = np.zeros_like(m)
     big = [c for c in cnts if cv2.contourArea(c) >= 300]
     if big:
@@ -93,11 +93,11 @@ def real_part_filter(img_rgb: np.ndarray, labels: np.ndarray, cam) -> np.ndarray
     if not part.any():
         return out
     hsv = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2HSV)
-    s, v = (hsv[..., 1].astype(int), hsv[..., 2].astype(int))
+    (s, v) = (hsv[..., 1].astype(int), hsv[..., 2].astype(int))
     grey = (s <= 75) & (v >= 60)
     grey = cv2.dilate(grey.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
-    h, w = labels.shape
-    vs, us = np.mgrid[0:h:4, 0:w:4]
+    (h, w) = labels.shape
+    (vs, us) = np.mgrid[0:h:4, 0:w:4]
     uv = np.stack([us.ravel(), vs.ravel()], 1).astype(float)
     d = cam.rays(uv)
     sc = -cam.t[2] / np.where(d[:, 2] < -1e-06, d[:, 2], np.nan)

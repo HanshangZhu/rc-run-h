@@ -44,14 +44,14 @@ def start_pose(p: KitPart, start: str, x: float, y: float, yaw: float) -> tuple[
 
 def world_pieces(part_id: str, start: str, x: float, y: float, yaw: float) -> list[np.ndarray]:
     p = KIT[part_id]
-    pos, q = start_pose(p, start, x, y, yaw)
+    (pos, q) = start_pose(p, start, x, y, yaw)
     R = quat_to_mat(q)
     return [v @ R.T + pos for v in body_pieces(p)]
 
 def render(cam: Camera, pieces: list[np.ndarray], x0: int, y0: int, w: int, h: int) -> np.ndarray:
     out = np.zeros((h, w), np.uint8)
     for v in pieces:
-        uv, z = cam.project(v)
+        (uv, z) = cam.project(v)
         if (z <= 0.01).any():
             continue
         pts = ((uv - [x0, y0]) * 16).astype(np.int32)
@@ -61,7 +61,7 @@ def render(cam: Camera, pieces: list[np.ndarray], x0: int, y0: int, w: int, h: i
 def render_soft(cam: Camera, pieces: list[np.ndarray], x0: int, y0: int, w: int, h: int) -> np.ndarray:
     out = np.zeros((h, w), np.uint8)
     for v in pieces:
-        uv, z = cam.project(v)
+        (uv, z) = cam.project(v)
         if (z <= 0.01).any():
             continue
         pts = ((uv - [x0, y0]) * 16).astype(np.int32)
@@ -69,19 +69,19 @@ def render_soft(cam: Camera, pieces: list[np.ndarray], x0: int, y0: int, w: int,
     return out.astype(np.float32) * (1.0 / 255.0)
 LEAN_GAP = 0.0005
 LEAN_OVER_DEG = (3.0, 8.0)
-_BLOCK_X1, _BLOCK_HALF_Y = (0.125, 0.115)
+(_BLOCK_X1, _BLOCK_HALF_Y) = (0.125, 0.115)
 
 def tip_over_angle(p: KitPart) -> float:
     return math.atan2(0.5 * p.across_flats, 0.5 * p.total_length - p.com_x)
 
 def lean_pose(p: KitPart, fixture, u: float, theta: float) -> tuple[np.ndarray, np.ndarray]:
-    fx, fy, fyaw = fixture
-    c0, s0 = (math.cos(fyaw), math.sin(fyaw))
+    (fx, fy, fyaw) = fixture
+    (c0, s0) = (math.cos(fyaw), math.sin(fyaw))
     point = np.array([fx + c0 * _BLOCK_X1 - s0 * u, fy + s0 * _BLOCK_X1 + c0 * u])
     inward = -np.array([c0, s0])
     n = np.append(inward, 0.0)
     up = np.array([0.0, 0.0, 1.0])
-    c, s = (math.cos(theta), math.sin(theta))
+    (c, s) = (math.cos(theta), math.sin(theta))
     xa = -c * up - s * n
     za = (n + s * xa) / c
     full = p.total_length
@@ -94,6 +94,6 @@ def lean_pose(p: KitPart, fixture, u: float, theta: float) -> tuple[np.ndarray, 
 
 def lean_pieces(part_id: str, fixture, u: float, over_deg: float) -> list[np.ndarray]:
     p = KIT[part_id]
-    pos, q = lean_pose(p, fixture, u, tip_over_angle(p) + math.radians(over_deg))
+    (pos, q) = lean_pose(p, fixture, u, tip_over_angle(p) + math.radians(over_deg))
     R = quat_to_mat(q)
     return [v @ R.T + pos for v in body_pieces(p)]

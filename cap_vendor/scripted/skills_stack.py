@@ -35,18 +35,18 @@ def _rot(axis, angle) -> np.ndarray:
 class LevelPlace:
 
     def __init__(self, ex, sim, goal, reo: Reorient, prefix: str):
-        self.ex, self.reo, self.name, self.bolt = (ex, reo, goal.part, goal.on)
+        (self.ex, self.reo, self.name, self.bolt) = (ex, reo, goal.part, goal.on)
         self.part = part_of(sim, goal.part)
-        self.P_reo, self.P = (reo.P, 'place:' + prefix)
+        (self.P_reo, self.P) = (reo.P, 'place:' + prefix)
         self.heading = sim.env.fixture_pose.yaw + math.pi / 2
         self._yaw = None
         self._mem: dict = {}
         self.carry_z = LEVEL_CARRY_Z
         self.cap = self.cap_final = LEVEL_CAP
-        self.hover_h, self.above_h, self.fast = (LEVEL_HOVER, 0.03, False)
+        (self.hover_h, self.above_h, self.fast) = (LEVEL_HOVER, 0.03, False)
 
     def _axis(self, sim):
-        tip, down = _bolt_axis(sim, self.bolt)
+        (tip, down) = _bolt_axis(sim, self.bolt)
         bolt = part_of(sim, self.bolt)
         seated = float(getattr(bolt, 'head_height', 0.0)) + float(getattr(bolt, 'length', 0.0))
         if seated > 0.0 and float(tip[2]) > seated + 0.005:
@@ -54,16 +54,16 @@ class LevelPlace:
         return (tip, down)
 
     def _hand(self, sim, point, yaw=None):
-        pm, Rm = self.ex.kin.fk(measured_q(sim))
-        pw, Rw = sim.part_pose(self.name)
+        (pm, Rm) = self.ex.kin.fk(measured_q(sim))
+        (pw, Rw) = sim.part_pose(self.name)
         if np.linalg.norm(pw - pm) > 0.25:
-            p, R = self.ex.kin.fk(q_ref(sim, self.ex.ref))
+            (p, R) = self.ex.kin.fk(q_ref(sim, self.ex.ref))
             return (p, R)
         if self._yaw is None and yaw is None:
             from . import camcheck
             cur = math.atan2(Rm[1, 1], Rm[0, 1])
             hs = sorted((self.heading, self.heading + math.pi), key=lambda h: abs(wrap(h - cur)))
-            tip, _down = self._axis(sim)
+            (tip, _down) = self._axis(sim)
             tcp = tip + np.array([0.0, 0.0, self.hover_h + 0.13])
             cams = [camcheck.cam_clearance_at(sim, tcp, down_R(h)) for h in hs]
             self._yaw = hs[1] if cams[0] < 0.08 and cams[1] > cams[0] + 0.02 else hs[0]
@@ -80,25 +80,25 @@ class LevelPlace:
 
     def _carry(self, sim):
         self.cap = self.cap_final
-        tip, down = self._axis(sim)
-        tgt, R = self._hand(sim, tip - (self.hover_h + (self.above_h if self.fast else 0.0)) * down)
+        (tip, down) = self._axis(sim)
+        (tgt, R) = self._hand(sim, tip - (self.hover_h + (self.above_h if self.fast else 0.0)) * down)
         tgt = tgt.copy()
         tgt[2] = max(tgt[2], self.carry_z)
         return (tgt, R)
 
     def _above(self, sim):
         self.cap = self.cap_final
-        tip, down = self._axis(sim)
+        (tip, down) = self._axis(sim)
         return self._hand(sim, tip - (self.hover_h + self.above_h) * down)
 
     def _hover(self, sim):
         self.cap = self.cap_final
-        tip, down = self._axis(sim)
+        (tip, down) = self._axis(sim)
         return self._hand(sim, tip - self.hover_h * down)
 
     def _drop(self, sim):
         self.cap = self.cap_final
-        tip, down = self._axis(sim)
+        (tip, down) = self._axis(sim)
         return self._hand(sim, tip + self._engage(sim) * down)
 
     def _engage(self, sim) -> float:
@@ -115,12 +115,12 @@ class LevelPlace:
 
     def _retreat(self, sim):
         if self.ex.phases[self.ex.i].t == 0:
-            p, R = self.ex.kin.fk(q_ref(sim, self.ex.ref))
+            (p, R) = self.ex.kin.fk(q_ref(sim, self.ex.ref))
             self._mem['ret'] = (p + np.array([0.0, 0.0, 0.1]), R.copy())
         return self._mem['ret']
 
     def phases(self):
-        P, PR, hold = (self.P, self.P_reo, self.reo.hold)
+        (P, PR, hold) = (self.P, self.P_reo, self.reo.hold)
         f = self.fast
         carry = MoveTo(PR + 'carry', self._carry, CLOSED, vmax=0.25, wmax=1.0, tol_pos=0.02, tol_rot=0.08, max_steps=300, grip_fn=hold)
         above = MoveTo(PR + 'above:carry', self._above, CLOSED, vmax=0.15, wmax=1.0, tol_pos=0.004, tol_rot=0.04, max_steps=100, grip_fn=hold)
@@ -145,7 +145,7 @@ class _ShortLiftPick:
             def _lift(self, sim_):
                 ph = self.ex.phases[self.ex.i]
                 if ph.t == 0:
-                    p, R = self.ex.kin.fk(q_ref(sim_, self.ex.ref))
+                    (p, R) = self.ex.kin.fk(q_ref(sim_, self.ex.ref))
                     self._lift_tgt = (np.array([p[0], p[1], max(p[2] + 0.04, z_fn(sim_))]), R.copy())
                 return self._lift_tgt
 
@@ -157,13 +157,13 @@ class StageRegrasp:
 
     def __init__(self, ex, sim, goal, reo: Reorient, lp: LevelPlace, stage: bool=True):
         self.stage = stage
-        self.ex, self.reo, self.lp, self.name, self.bolt = (ex, reo, lp, goal.part, goal.on)
+        (self.ex, self.reo, self.lp, self.name, self.bolt) = (ex, reo, lp, goal.part, goal.on)
         self.part = part_of(sim, goal.part)
         self.P = reo.P
         self._mem: dict = {}
-        tip, _down = _bolt_axis(sim, self.bolt)
+        (tip, _down) = _bolt_axis(sim, self.bolt)
         self.tip_z = float(tip[2])
-        lp.fast, lp.hover_h, lp.above_h = (True, 0.012, 0.015)
+        (lp.fast, lp.hover_h, lp.above_h) = (True, 0.012, 0.015)
         lift = lambda s: self.tip_z + lp.hover_h + lp.above_h + 0.135
         self.repick = _ShortLiftPick.make(ex, sim, goal.part, reo.P + 're', lift)
         reo.repick = self.repick
@@ -179,9 +179,9 @@ class StageRegrasp:
         b = sim.part_pose(self.bolt)[0][:2]
         r_w = 0.5 * self.part.outer_diameter
         others = [n for n in env._parts if n != self.name and (n in {tp.name for tp in env.task.parts} or n in env.active_clutter)]
-        _p, Rm = self.ex.kin.fk(measured_q(sim))
+        (_p, Rm) = self.ex.kin.fk(measured_q(sim))
         cur = math.atan2(Rm[1, 1], Rm[0, 1])
-        best, best_s, best_h = (None, math.inf, self.lp.heading)
+        (best, best_s, best_h) = (None, math.inf, self.lp.heading)
         tilts = [np.eye(3)] + [_rot(ax, sg * LEVEL_CAP) for ax in (np.array([1.0, 0, 0]), np.array([0, 1.0, 0])) for sg in (-1.0, 1.0)]
 
         def cam_at(tcp, h_):
@@ -203,19 +203,19 @@ class StageRegrasp:
                 tcp = np.array([xy[0], xy[1], 0.004 + 0.13])
                 hs = sorted((self.lp.heading, self.lp.heading + math.pi), key=lambda h_: abs(wrap(h_ - cur)))
                 cams = [(cam_at(tcp, h_), h_) for h_ in hs]
-                cam, h = cams[0] if cams[0][0] >= 0.09 else max(cams)
+                (cam, h) = cams[0] if cams[0][0] >= 0.09 else max(cams)
                 sc = rad + 0.3 * math.hypot(*xy) + (100.0 * (0.09 - cam) if cam < 0.09 else 0.0)
                 if sc < best_s:
-                    best, best_s, best_h = (xy, sc, h)
+                    (best, best_s, best_h) = (xy, sc, h)
         if best is None:
             best = sim.part_pose(self.name)[0][:2].copy()
-        self._mem['spot'], self._mem['yaw'] = (best, best_h)
+        (self._mem['spot'], self._mem['yaw']) = (best, best_h)
         return best
 
     def _carry(self, sim):
         self.lp.cap = LEVEL_CAP
         xy = self.spot(sim)
-        tgt, R = self.lp._hand(sim, np.array([xy[0], xy[1], 0.004]), yaw=self._mem['yaw'])
+        (tgt, R) = self.lp._hand(sim, np.array([xy[0], xy[1], 0.004]), yaw=self._mem['yaw'])
         tgt = tgt.copy()
         tgt[2] = max(tgt[2], LEVEL_CARRY_Z)
         return (tgt, R)
@@ -227,12 +227,12 @@ class StageRegrasp:
 
     def _rise(self, sim):
         if self.ex.phases[self.ex.i].t == 0:
-            p, R = self.ex.kin.fk(q_ref(sim, self.ex.ref))
+            (p, R) = self.ex.kin.fk(q_ref(sim, self.ex.ref))
             self._mem['rise'] = (p + np.array([0.0, 0.0, 0.04]), R.copy())
         return self._mem['rise']
 
     def phases(self):
-        P, hold = (self.P, self.reo.pick.hold)
+        (P, hold) = (self.P, self.reo.pick.hold)
         out = [MoveTo(P + 'stage:carry', self._carry, CLOSED, vmax=0.25, wmax=1.0, tol_pos=0.01, tol_rot=0.06, max_steps=250, grip_fn=hold), MoveTo(P + 'stage:setdown', self._lower, CLOSED, vmax=0.06, wmax=1.0, tol_pos=0.003, tol_rot=0.05, max_steps=100, grip_fn=hold), Grip(P + 'stage:release', OPEN, min_steps=6, max_steps=30), Wait(P + 'stage:settle', 4, OPEN), MoveTo(P + 'stage:rise', self._rise, OPEN, vmax=0.15, tol_pos=0.006, tol_rot=0.1, max_steps=40)] if self.stage else []
         return out + self.repick.phases()
 
@@ -241,11 +241,11 @@ def washer_on_bolt_phases(ex, sim, goal, prefix: str='g0:'):
     heading = sim.env.fixture_pose.yaw + math.pi / 2
 
     def hover(s):
-        tip, down = _bolt_axis(s, bolt)
+        (tip, down) = _bolt_axis(s, bolt)
         return (tip - HOVER_ABOVE_TIP * down, heading)
 
     def axis(s):
-        tip, down = _bolt_axis(s, bolt)
+        (tip, down) = _bolt_axis(s, bolt)
         return (tip - HOVER_ABOVE_TIP * down, down)
     reo = Reorient(ex, sim, goal.part, Canon('washer_flat'), hover, prefix, tight=True)
     if part_of(sim, goal.part).thickness < THIN:
@@ -268,9 +268,9 @@ def washer_on_bolt_phases(ex, sim, goal, prefix: str='g0:'):
             return HOVER_ABOVE_TIP + ENGAGE
         from .core import finger_depths
         from .reorient import _tcp_meas, ref_point
-        p, R = _tcp_meas(ex, s)
+        (p, R) = _tcp_meas(ex, s)
         d_ref = float((R.T @ (ref_point(s, goal.part) - p))[2])
-        pad, tip = finger_depths(washer.outer_diameter)
+        (pad, tip) = finger_depths(washer.outer_diameter)
         room = d_ref - (2.0 * pad - tip) - DEEP_TIP_CLEAR
         return HOVER_ABOVE_TIP + max(ENGAGE, min(DEEP_ENGAGE, room))
     place = StraightPlace(ex, sim, goal.part, reo, axis, depth, prefix, retreat=0.1)
@@ -281,10 +281,10 @@ def washer_on_bolt_canonical(sim, goal) -> dict:
     heading = sim.env.fixture_pose.yaw + math.pi / 2
 
     def hover(s):
-        tip, down = _bolt_axis(s, bolt)
+        (tip, down) = _bolt_axis(s, bolt)
         return (tip - HOVER_ABOVE_TIP * down, heading)
 
     def axis(s):
-        tip, down = _bolt_axis(s, bolt)
+        (tip, down) = _bolt_axis(s, bolt)
         return (tip - HOVER_ABOVE_TIP * down, down)
     return dict(kind='washer_flat', hover=hover, axis=axis, depth=HOVER_ABOVE_TIP + ENGAGE, max_frac=0.5 * HOVER_ABOVE_TIP / (HOVER_ABOVE_TIP + ENGAGE))

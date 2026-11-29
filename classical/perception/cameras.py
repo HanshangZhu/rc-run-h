@@ -9,7 +9,7 @@ WRIST_AT_HOME = ((0.6363928092041418, -0.053673381879619314, 0.6500340861640155)
 SIDE_NOMINAL = {'left': ((1.0258, 0.3027, 0.1913), (0.3453228387255268, 0.307744396080599, 0.5928940623293938, 0.6591829447050948)), 'right': ((1.1212, -0.1976, 0.5601), (0.7783849324278586, 0.332432477780797, 0.22906076725923047, 0.4807667933503838))}
 
 def side_nominal(name: str) -> Camera:
-    pos, quat = SIDE_NOMINAL[name]
+    (pos, quat) = SIDE_NOMINAL[name]
     return Camera.from_mujoco(pos, quat, SIDE_FOVY)
 
 @functools.lru_cache(maxsize=1)
@@ -28,7 +28,7 @@ def palm_pose(q) -> tuple[np.ndarray, np.ndarray]:
     if fk is None:
         raise RuntimeError('palm FK needs rc_engine (robot_spec) importable')
     import mujoco
-    model, data, _cam = fk
+    (model, data, _cam) = fk
     data.qpos[:] = 0.0
     data.qpos[:6] = np.asarray(q, float)
     mujoco.mj_kinematics(model, data)
@@ -45,7 +45,7 @@ def wrist_camera(q=None) -> Camera:
     if fk is None:
         raise RuntimeError('wrist camera FK needs rc_engine (robot_spec) importable')
     import mujoco
-    model, data, cam = fk
+    (model, data, cam) = fk
     data.qpos[:] = 0.0
     data.qpos[:6] = np.asarray(q, float)
     mujoco.mj_kinematics(model, data)
