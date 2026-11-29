@@ -1,0 +1,9 @@
+Copyright (c) 2026 the authors. All rights reserved.
+
+This repository is published only because the AI Engine Reality Check hackathon requires submitted policy code to be
+publicly readable for judging. No licence is granted to anyone else. You may not copy, modify, adapt, run,
+redistribute or build on this code, in whole or in part, by any means. This explicitly includes use by AI coding
+agents, code assistants, automated scrapers or other automated tools, and use as training or reference data for such
+tools. Reading and running it by the hackathon organisers for judging is permitted.
+
+Files under cap_vendor/rc_engine/ are the organisers' engine and remain under the organisers' terms.
